@@ -5,3 +5,6 @@ __pycache__/
 .pwvenv/
 *.tmp.mp4
 .DS_Store
+firebase-debug.log
+firestore-debug.log
+.firebase/

@@ -57,3 +57,20 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}nav .h
 .gbtn{display:inline-block;padding:.6rem 1.3rem;border:1px solid var(--accent);border-radius:999px;color:#fff;background:var(--accent);font-family:system-ui,sans-serif;font-size:.95rem;cursor:pointer;margin:.3rem}
 .gbtn.ghost{background:none;color:var(--accent)}.gbtn.ghost:hover{background:var(--accent);color:#fff}.gbtn:hover{filter:brightness(.95)}
 .gbtn[hidden]{display:none}
+/* Firebase forms + admin */
+.formbox{max-width:40rem;margin:1.5rem auto 0;text-align:center}.formbox>summary{list-style:none;display:inline-block}.formbox>summary::-webkit-details-marker{display:none}
+.soonbox{background:var(--card);border:1px dashed #d9c7ad;border-radius:12px;padding:.8rem 1rem}
+.fbform{text-align:left;background:#fff;border:1px solid #eadfce;border-radius:14px;padding:1.2rem;margin-top:1rem;font-family:system-ui,sans-serif}
+.fbform label{display:block;margin:0 0 .9rem;font-size:.92rem;color:var(--muted)}.fbform label.check{display:flex;gap:.5rem;align-items:center}
+.fbform input:not([type=checkbox]),.fbform textarea,.fbform select{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:inherit;font-size:1rem;color:var(--ink);background:#fffdf9}
+.fbform textarea{font-family:Georgia,serif;line-height:1.5}.fbform .small{font-size:.85rem;color:var(--muted)}
+.form-msg{min-height:1.2em;margin:.6rem 0 0}.form-msg.ok{color:#3c7a4a}.form-msg.err{color:#9c4a3c}
+.hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+.memphoto{width:100%;border-radius:8px;margin:.5rem 0}
+#shared-photos{margin-top:1.5rem}
+.admin .queue{display:grid;gap:12px}.admin .item{background:#fff;border:1px solid #eadfce;border-radius:12px;padding:1rem;position:relative}
+.admin .item.pending{border-color:var(--accent);box-shadow:0 0 0 2px rgba(156,74,60,.12)}.admin .item.rejected{opacity:.6}
+.admin .tag{position:absolute;right:.8rem;top:.6rem;font:600 .7rem system-ui;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.admin .actions{margin-top:.6rem}.admin button{font-family:system-ui,sans-serif;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin:.2rem .3rem .2rem 0}
+.admin button.ghost{background:none;color:var(--accent)}.admin button.danger{border-color:#999;color:#666}
+.admin .thumb img,.admin .thumb video{max-width:100%;max-height:320px;border-radius:8px}.admin .muted{color:var(--muted)}.admin h3{margin-top:2rem}

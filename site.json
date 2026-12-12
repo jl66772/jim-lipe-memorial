@@ -163,5 +163,22 @@
       ]
     }
   ],
-  "playlist_note": "Your favorite is \"Sugar, Sugar\" by The Archies. Your Tata used to sing it to you."
+  "playlist_note": "Your favorite is \"Sugar, Sugar\" by The Archies. Your Tata used to sing it to you.",
+  "firebase": {
+    "apiKey": "AIzaSyBYsxEHsTsJ5I7O2Tt4Wpv2N510cqo-R_8",
+    "authDomain": "jim-lipe-memorial.firebaseapp.com",
+    "projectId": "jim-lipe-memorial",
+    "storageBucket": "jim-lipe-memorial.firebasestorage.app",
+    "messagingSenderId": "677427444684",
+    "appId": "1:677427444684:web:03c50fadac0907b5687b69"
+  },
+  "approvers": [
+    "diva@divacreations.haus",
+    "kxbuild@gmail.com"
+  ],
+  "_approvers_help": "Who can approve memories/photos and see letter envelopes. Edit here, then run ./deploy.sh (rewrites firestore.rules, storage.rules and admin.html).",
+  "uploads_enabled": false,
+  "_uploads_help": "Set true only after a Cloud Storage bucket exists (Blaze plan); ./deploy.sh then deploys storage.rules too.",
+  "james_birthday": "",
+  "_james_birthday_help": "YYYY-MM-DD. If set, the letter form offers 'When she turns X'."
 }

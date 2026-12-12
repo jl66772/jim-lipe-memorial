@@ -70,6 +70,54 @@ def page(fname, title, nav, body, extra_head='', extra_js=''):
 <div id="lb"><button class="close" aria-label="Close">&times;</button><button class="prev" aria-label="Previous">&#8249;</button><img alt=""><button class="next" aria-label="Next">&#8250;</button><div class="count"></div></div>
 <script src="assets/lightbox.js"></script>{extra_js}</body></html>""")
 
+FBV = '12.6.0'
+HP = '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>'
+def fb_data():
+    return dict(config=CFG.get('firebase', {}), approvers=[a.lower() for a in CFG.get('approvers', [])],
+                uploads=bool(CFG.get('uploads_enabled')), birthday=CFG.get('james_birthday', ''))
+def fb_js(name):
+    if not CFG.get('firebase'): return ''
+    return f'<script>window.FB={json.dumps(fb_data())};</script><script type="module" src="assets/{name}"></script>'
+def memory_form(prompts):
+    photo = ('<label>Add a photo (optional)<input type="file" name="photo" accept="image/*"></label>' if CFG.get('uploads_enabled') else '')
+    return ('<form id="memory-form" class="fbform" novalidate>' + HP +
+        '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
+        '<label>How you knew Tata (optional)<input name="relationship" maxlength="80" placeholder="Friend, cousin, riding buddy…"></label>'
+        '<label>Prompt (optional)<select name="prompt"><option value="">(none)</option>' + ''.join(f'<option>{e(p)}</option>' for p in prompts) + '</select></label>'
+        '<label>Your memory<textarea name="text" required minlength="10" maxlength="5000" rows="6"></textarea></label>' + photo +
+        '<p class="small">Memories appear on the site after James\'s family has read them.</p>'
+        '<button type="submit" class="gbtn">Send memory</button><p class="form-msg" role="status" aria-live="polite"></p></form>')
+def letter_form():
+    ages = ''
+    if CFG.get('james_birthday'):
+        ages = '<label>When she turns…<select name="age"><option value="">(choose an age, or pick a date below)</option>' + ''.join(f'<option value="{a}">{a}</option>' for a in (10,13,16,18,21,25,30)) + '</select></label>'
+    return ('<form id="letter-form" class="fbform" novalidate>' + HP +
+        '<label>Your name<input name="from" required maxlength="80" autocomplete="name"></label>'
+        '<label class="check"><input type="checkbox" name="anon"> Show me to James as "Someone who loves you"</label>'
+        '<label>Title on the envelope (optional)<input name="label" maxlength="120" placeholder="For your 16th birthday, For your graduation day…"></label>' + ages +
+        '<label>Open on<input type="date" name="unlock" required></label>'
+        '<label>Your letter<textarea name="text" required minlength="10" maxlength="20000" rows="10"></textarea></label>'
+        '<p class="small">Your letter is sealed the moment you send it. Nobody can read it, not even the family, until the day you pick. '
+        'The family only sees your name, the title and the date.</p>'
+        '<button type="submit" class="gbtn">Seal my letter</button><p class="form-msg" role="status" aria-live="polite"></p></form>')
+def upload_block():
+    if not CFG.get('firebase'): return ''
+    if not CFG.get('uploads_enabled'):
+        k = e(CFG.get('kululu_upload_url', ''))
+        return ('<div class="formbox soonbox"><p class="center"><b>Uploading photos and videos here is coming soon.</b><br>'
+                f'Until December 31, 2026 you can still add them to the <a href="{k}" target="_blank" rel="noopener">Kululu album</a>, and they will show up here.</p></div>')
+    return ('<details class="formbox"><summary class="gbtn">Share your photos &amp; videos</summary><form id="upload-form" class="fbform" novalidate>' + HP +
+        '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
+        '<label>Caption (optional)<input name="caption" maxlength="300"></label>'
+        '<label>Photos or videos<input type="file" name="files" multiple required accept="image/*,video/*"></label>'
+        '<p class="small">Photos up to 25 MB, videos up to 200 MB. They show up here after James\'s family has seen them.</p>'
+        '<button type="submit" class="gbtn">Upload</button><p class="form-msg" role="status" aria-live="polite"></p></form></details>')
+def write_rules():
+    ap = json.dumps([a.lower() for a in CFG.get('approvers', [])])
+    for n in ('firestore.rules', 'storage.rules'):
+        t = open(os.path.join(ROOT, 'firebase', n + '.in')).read()
+        open(os.path.join(ROOT, n), 'w').write(t.replace('__APPROVERS__', ap))
+
 def main():
     for d in ('full','thumb','video'): os.makedirs(f'{M}/{d}', exist_ok=True)
     files = sorted(os.listdir(SRC))
@@ -105,24 +153,21 @@ def main():
                     '<button type="button" class="gbtn ghost" id="gallery-all-btn">Show all photos</button>'
                     '<button type="button" class="gbtn ghost" id="gallery-less-btn" hidden>Show fewer</button></div>'
                     f'<noscript><style>#{ "home-gallery" } a.g-extra{{display:block!important}}</style></noscript></div>')
-        return f'<p class="placeholder" style="font-style:normal">{e(CFG.get("photos_note","{n} photos").format(n=len(stems)))}</p>' + grid + more
+        shared = ('<div id="shared-photos" hidden><h3 class="center">Shared here by family and friends</h3><div class="grid"></div><div class="videos"></div></div>')
+        return f'<p class="placeholder" style="font-style:normal">{e(CFG.get("photos_note","{n} photos").format(n=len(stems)))}</p>' + grid + more + shared + upload_block()
     def b_videos(): return '<div class="videos">' + ''.join(f'<video controls preload="none" playsinline poster="media/video/{s}.jpg" src="media/video/{s}.mp4"></video>' for s in vstems) + '</div>'
     def b_memories():
         mem = json.load(open(os.path.join(ROOT, 'content/memories.json'))).get('memories', [])
         prompts = ["My favorite Jim story", "What I'd want James to know about her Tata", "The funniest thing he ever did", "An adventure we shared"]
         h = '<p class="center">Did you know Jim? Share a memory for James using one of these prompts:</p><div class="prompts">' + ''.join(f'<span>{e(p)}</span>' for p in prompts) + '</div>'
-        url = CFG.get('share_memory_url')
-        h += '<p class="cta">' + (f'<a href="{e(url)}" target="_blank" rel="noopener">Share a memory</a>' if url else '<a class="disabled" aria-disabled="true">Share a memory <small>[form link coming soon]</small></a>')
-        h += f' <a href="{e(CFG["kululu_upload_url"])}" target="_blank" rel="noopener">Add your photos</a></p>'
-        if mem:
-            h += '<div class="memcards">' + ''.join(f'<blockquote class="memcard"><div class="eyebrow">{e(m.get("prompt",""))}</div><p>{e(m["text"])}</p><cite>{e(m.get("name",""))}</cite></blockquote>' for m in mem) + '</div>'
-        else:
-            h += '<p class="placeholder">[Approved memories from family and friends will appear here]</p>'
+        h += '<details class="formbox"><summary class="gbtn">Share a memory</summary>' + memory_form(prompts) + '</details>'
+        h += '<div class="memcards" id="live-memories">' + ''.join(f'<blockquote class="memcard"><div class="eyebrow">{e(m.get("prompt",""))}</div><p>{e(m["text"])}</p><cite>{e(m.get("name",""))}</cite></blockquote>' for m in mem) + '</div>'
+        if not mem: h += '<p class="placeholder" id="memories-empty">[Approved memories from family and friends will appear here]</p>'
         return h
     def b_letters():
         try: L = json.load(open(CFG['letters_file'])).get('letters', [])
         except FileNotFoundError: L = []
-        h = '<p class="center prose">Family and friends are writing letters for you to open at special moments in your life. Each one stays sealed until its day comes.</p><div class="letters">'
+        h = '<p class="center prose">Family and friends are writing letters for you to open at special moments in your life. Each one stays sealed until its day comes.</p><div class="letters" id="live-letters">'
         for l in sorted(L, key=lambda x: x['unlock']):
             frm = e(l['from']) if l.get('show_from', True) else 'Someone who loves you'
             if l['unlock'] <= today and not l.get('example'):
@@ -130,7 +175,8 @@ def main():
             else:  # sealed: letter text is NEVER written to the site
                 d = datetime.date.fromisoformat(l['unlock']).strftime('%B %-d, %Y')
                 h += f'<article class="letter sealed"><div class="seal">✉</div><div class="eyebrow">Sealed</div><h3>{e(l.get("label") or "Opens on " + d)}</h3><p>Opens {d}</p><cite>From {frm}</cite></article>'
-        return h + '</div>' + ('' if L else '<p class="placeholder">[No letters yet]</p>')
+        h += '</div>' + ('' if L else '<p class="placeholder">[No letters yet]</p>')
+        return h + '<details class="formbox"><summary class="gbtn">Write a letter to James</summary>' + letter_form() + '</details>'
     def b_playlist():
         u = CFG.get('playlist_embed_url')
         note = CFG.get('playlist_note')
@@ -148,7 +194,7 @@ def main():
             f'<p class="dedication">{e(CFG["dedication"])}</p></header>')
     data = dict(photos=stems, birthday=CFG.get('birthday',''), birthday_note=CFG.get('birthday_note',''), birthday_photo=CFG.get('birthday_photo',''),
                 remembrance=CFG.get('remembrance_date',''), remembrance_note=CFG.get('remembrance_note',''), remembrance_photo=CFG.get('remembrance_photo',''))
-    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script>'
+    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script>' + fb_js('fb.js')
     page('index.html', CFG.get('page_title', CFG['title']), navbar(''), hero + ''.join(sec(s) for s in secs), extra_js=js)
 
     T = json.load(open(os.path.join(ROOT, 'timeline.json')))
@@ -181,6 +227,15 @@ def main():
     lh = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">'
     lj = f'<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script><script>window.PINS={json.dumps(pins)};</script><script src="assets/map.js"></script>'
     page('map.html', "Tata's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj)
+    write_rules()
+    if CFG.get('firebase'):
+        adm = ('<section class="admin"><h2>Approvals</h2><p class="center" id="who">Loading…</p><p class="cta">'
+               '<button class="gbtn" id="signin" hidden>Sign in with Google</button><button class="gbtn ghost" id="signout" hidden>Sign out</button></p>'
+               '<div id="queue" hidden><p class="center" id="counts"></p>'
+               '<h3>Memories</h3><div id="q-memories" class="queue"></div>'
+               '<h3>Photos &amp; videos</h3><div id="q-uploads" class="queue"></div>'
+               '<h3>Letters for Later (envelopes only)</h3><p class="small center">You can see who wrote each letter and when it opens. The letter itself stays locked until its day, for everyone.</p><div id="q-letters" class="queue"></div></div></section>')
+        page('admin.html', 'Approvals · ' + CFG['title'], navbar('index.html'), adm, extra_js=fb_js('admin.js'))
     print(f'Built: {len(stems)} photos, {len(vstems)} videos; timeline years={len(years)} undated={len(groups.get("undated",[]))}; map=' + ', '.join(f'{k}:{len(v)}' for k, v in byreg.items()))
 
 if __name__ == '__main__': main()

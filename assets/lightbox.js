@@ -1,7 +1,8 @@
 (()=>{const links=[...document.querySelectorAll('a.lb')],lb=document.getElementById('lb'),img=lb.querySelector('img'),cnt=lb.querySelector('.count');let list=links.map(a=>a.getAttribute('href')),i=0;
 function show(n){i=(n+list.length)%list.length;img.src=list[i];cnt.textContent=(i+1)+' / '+list.length;[i+1,i-1].forEach(k=>{new Image().src=list[(k+list.length)%list.length]})}
 window.openLB=href=>{const n=list.indexOf(href);show(n<0?0:n);lb.classList.add('open')};
-links.forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();openLB(a.getAttribute('href'))}));
+const bind=a=>a.addEventListener('click',ev=>{ev.preventDefault();openLB(a.getAttribute('href'))});links.forEach(bind);
+window.lbAdd=a=>{list.push(a.getAttribute('href'));bind(a)};
 const close=()=>{lb.classList.remove('open');img.removeAttribute('src')};
 lb.querySelector('.prev').onclick=ev=>{ev.stopPropagation();show(i-1)};lb.querySelector('.next').onclick=ev=>{ev.stopPropagation();show(i+1)};lb.querySelector('.close').onclick=close;
 lb.addEventListener('click',ev=>{if(ev.target===lb)close()});

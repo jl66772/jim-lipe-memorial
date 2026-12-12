@@ -1,0 +1,84 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      ".git/**",
+      "**/.git/**",
+      ".firebase/**",
+      "firebase.json",
+      ".firebaserc",
+      "**/.*",
+      "**/node_modules/**",
+      "**/__pycache__/**",
+      "*.py",
+      "*.sh",
+      "*.md",
+      "*.log",
+      "site.json",
+      "timeline.json",
+      "content/**",
+      "preview/**",
+      "firebase/**",
+      "*.rules",
+      "firestore.indexes.json",
+      "README.md"
+    ],
+    "headers": [
+      {
+        "source": "media/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=2592000"
+          }
+        ]
+      },
+      {
+        "source": "assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=600"
+          }
+        ]
+      },
+      {
+        "source": "**/*.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "admin.html",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Remembering Tata",
+        "supportEmail": "diva@divacreations.haus",
+        "authorizedRedirectUris": [
+          "https://jim-lipe-memorial.web.app",
+          "https://jim-lipe-memorial.firebaseapp.com"
+        ]
+      }
+    }
+  }
+}
