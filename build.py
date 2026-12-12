@@ -58,8 +58,8 @@ def exif_info(name):
         return None, None
 
 e = html.escape
-def thumbs(stems, cls='grid'):
-    return f'<div class="{cls}">' + ''.join(f'<a class="lb" href="media/full/{s}.webp"><img src="media/thumb/{s}.webp" loading="lazy" decoding="async" width="400" height="400" alt="Photo of Jim shared by family and friends"></a>' for s in stems) + '</div>'
+def thumbs(stems, cls='grid', extra_from=None):
+    return f'<div class="{cls}">' + ''.join(f'<a class="lb{" g-extra" if extra_from is not None and i >= extra_from else ""}" href="media/full/{s}.webp"><img src="media/thumb/{s}.webp" loading="lazy" decoding="async" width="400" height="400" alt="Photo of Jim shared by family and friends"></a>' for i, s in enumerate(stems)) + '</div>'
 
 def page(fname, title, nav, body, extra_head='', extra_js=''):
     open(os.path.join(ROOT, fname), 'w').write(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -94,7 +94,18 @@ def main():
     def b_potd():
         return ('<div class="potd"><a id="potd-link" class="potd-img" href="#"><img id="potd-img" alt="Photo of the day"></a>'
                 '<div><div class="eyebrow">Photo of the Day</div><p>A different photo of your Tata every day. Tap to see it bigger.</p></div></div>')
-    def b_photos(): return f'<p class="placeholder" style="font-style:normal">{e(CFG.get("photos_note","{n} photos").format(n=len(stems)))}</p>' + thumbs(stems)
+    def b_photos():
+        # Show a first batch only; gallery.js reveals more in batches. All photos stay in the page, so the lightbox can page through every one.
+        n0 = int(CFG.get('gallery_initial', 24)); bt = int(CFG.get('gallery_batch', 24))
+        grid = thumbs(stems, extra_from=n0).replace('<div class="grid">', f'<div class="grid" id="home-gallery" data-initial="{n0}" data-batch="{bt}">', 1)
+        more = ''
+        if len(stems) > n0:
+            more = ('<div class="gallery-more" id="gallery-more"><p class="gallery-count" aria-live="polite"></p><div class="cta">'
+                    '<button type="button" class="gbtn" id="gallery-more-btn">Show more photos</button>'
+                    '<button type="button" class="gbtn ghost" id="gallery-all-btn">Show all photos</button>'
+                    '<button type="button" class="gbtn ghost" id="gallery-less-btn" hidden>Show fewer</button></div>'
+                    f'<noscript><style>#{ "home-gallery" } a.g-extra{{display:block!important}}</style></noscript></div>')
+        return f'<p class="placeholder" style="font-style:normal">{e(CFG.get("photos_note","{n} photos").format(n=len(stems)))}</p>' + grid + more
     def b_videos(): return '<div class="videos">' + ''.join(f'<video controls preload="none" playsinline poster="media/video/{s}.jpg" src="media/video/{s}.mp4"></video>' for s in vstems) + '</div>'
     def b_memories():
         mem = json.load(open(os.path.join(ROOT, 'content/memories.json'))).get('memories', [])
@@ -137,7 +148,7 @@ def main():
             f'<p class="dedication">{e(CFG["dedication"])}</p></header>')
     data = dict(photos=stems, birthday=CFG.get('birthday',''), birthday_note=CFG.get('birthday_note',''), birthday_photo=CFG.get('birthday_photo',''),
                 remembrance=CFG.get('remembrance_date',''), remembrance_note=CFG.get('remembrance_note',''), remembrance_photo=CFG.get('remembrance_photo',''))
-    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script>'
+    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script>'
     page('index.html', CFG.get('page_title', CFG['title']), navbar(''), hero + ''.join(sec(s) for s in secs), extra_js=js)
 
     T = json.load(open(os.path.join(ROOT, 'timeline.json')))
