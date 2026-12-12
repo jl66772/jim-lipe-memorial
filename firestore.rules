@@ -13,8 +13,11 @@ service cloud.firestore {
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(d, k, max) { return !(k in d) || str(d[k], 0, max); }
     function newDoc() { return request.resource.data; }
-    function reviewOnly() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+    function reviewOnly() { return reviewOnlyPlus([]); }
+    // approvers may change review fields (+ any listed extra keys, e.g. 'tataVoice'), nothing else
+    function reviewOnlyPlus(extra) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'].concat(extra))
+        && (!('tataVoice' in request.resource.data) || request.resource.data.tataVoice is bool)
         && request.resource.data.status in ['approved', 'rejected', 'pending']
         && (!('reviewedBy' in request.resource.data) || request.resource.data.reviewedBy == request.auth.token.email);
     }
@@ -43,35 +46,93 @@ service cloud.firestore {
         && newDoc().size is int && newDoc().size > 0 && newDoc().size <= 200 * 1024 * 1024
         && newDoc().status == 'pending' && newDoc().createdAt == request.time;
       allow read: if resource.data.status == 'approved' || isApprover();
-      allow update: if isApprover() && reviewOnly();
+      allow update: if isApprover() && reviewOnlyPlus(['tataVoice']);
       allow delete: if isApprover();
     }
 
     // ---------- Letters for Later ----------
-    // Envelope (metadata only). Public sees it only after an approver approves the envelope (from / label / date).
+    // A letter opens on a DATE (unlockAt) or at a grow-up MILESTONE (milestone id). Milestone ids come from site.json -> "milestones";
+    // a custom milestone is 'custom-<letterId>' with its own milestoneLabel. 'miss-me' ("whenever you miss me") opens once approved.
+    function milestones() { return ["high-school", "sweet-16", "drivers-license", "graduation", "wedding", "becoming-a-mom", "miss-me"]; }
+    function lettersBody(id) { return /databases/$(database)/documents/letterBodies/$(id); }
+    function lettersMeta(id) { return /databases/$(database)/documents/letters/$(id); }
+    function dateLetter(d, id) {
+      return ('unlockAt' in d) && !('milestone' in d) && !('milestoneLabel' in d) && d.unlockAt is timestamp
+        && d.unlockAt > request.time + duration.value(1, 'd') && d.unlockAt < timestamp.date(2100, 1, 1)
+        && getAfter(lettersBody(id)).data.get('unlockAt', null) == d.unlockAt;
+    }
+    function milestoneLetter(d, id) {
+      return ('milestone' in d) && !('unlockAt' in d) && d.milestone is string
+        && ((d.milestone in milestones() && !('milestoneLabel' in d))
+            || (d.milestone == 'custom-' + id && str(d.get('milestoneLabel', ''), 1, 80)))
+        && getAfter(lettersBody(id)).data.get('milestone', null) == d.milestone;
+    }
+    // Envelope (metadata only). Public sees it only after an approver approves the envelope (from / label / when).
     match /letters/{id} {
-      allow create: if newDoc().keys().hasAll(['from', 'showFrom', 'unlockAt', 'status', 'createdAt'])
-        && newDoc().keys().hasOnly(['from', 'showFrom', 'label', 'unlockAt', 'status', 'createdAt'])
+      allow create: if newDoc().keys().hasAll(['from', 'showFrom', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['from', 'showFrom', 'label', 'unlockAt', 'milestone', 'milestoneLabel', 'status', 'createdAt'])
         && str(newDoc().from, 1, 80) && newDoc().showFrom is bool && optStr(newDoc(), 'label', 120)
-        && newDoc().unlockAt is timestamp
-        && newDoc().unlockAt > request.time + duration.value(1, 'd')
-        && newDoc().unlockAt < timestamp.date(2100, 1, 1)
         && newDoc().status == 'pending' && newDoc().createdAt == request.time
-        && existsAfter(/databases/$(database)/documents/letterBodies/$(id))
-        && getAfter(/databases/$(database)/documents/letterBodies/$(id)).data.unlockAt == newDoc().unlockAt;
+        && existsAfter(lettersBody(id))
+        && (dateLetter(newDoc(), id) || milestoneLetter(newDoc(), id));
       allow read: if resource.data.status == 'approved' || isApprover();
-      allow update: if isApprover() && reviewOnly();   // unlockAt can never change
+      allow update: if isApprover() && reviewOnly();   // unlockAt / milestone can never change
       allow delete: if isApprover();
     }
-    // The letter text. NOBODY (not even approvers) can read it before unlockAt. Single-document gets only.
+    // The letter text. NOBODY (not even approvers) can read it before its date / before its milestone is marked reached.
     match /letterBodies/{id} {
-      allow create: if newDoc().keys().hasOnly(['text', 'unlockAt']) && newDoc().keys().hasAll(['text', 'unlockAt'])
-        && str(newDoc().text, 10, 20000) && newDoc().unlockAt is timestamp
-        && existsAfter(/databases/$(database)/documents/letters/$(id))
-        && getAfter(/databases/$(database)/documents/letters/$(id)).data.unlockAt == newDoc().unlockAt;
-      allow get: if request.time >= resource.data.unlockAt
-        && get(/databases/$(database)/documents/letters/$(id)).data.status == 'approved';
+      allow create: if newDoc().keys().hasAll(['text']) && newDoc().keys().hasOnly(['text', 'unlockAt', 'milestone'])
+        && str(newDoc().text, 10, 20000)
+        && (('unlockAt' in newDoc()) != ('milestone' in newDoc()))
+        && existsAfter(lettersMeta(id))
+        && (('unlockAt' in newDoc() && newDoc().unlockAt is timestamp && getAfter(lettersMeta(id)).data.get('unlockAt', null) == newDoc().unlockAt)
+            || ('milestone' in newDoc() && getAfter(lettersMeta(id)).data.get('milestone', null) == newDoc().milestone));
+      allow get: if get(lettersMeta(id)).data.status == 'approved' && (
+          ('unlockAt' in resource.data && request.time >= resource.data.unlockAt)
+          || ('milestone' in resource.data && (resource.data.milestone == 'miss-me'
+              || get(/databases/$(database)/documents/milestones/$(resource.data.milestone)).data.unlocked == true)));
       allow list, update: if false;
+      allow delete: if isApprover();
+    }
+    // Milestone switches. Anyone can see which milestones are reached; only approvers flip them.
+    match /milestones/{mid} {
+      allow read: if true;
+      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['label', 'unlocked', 'unlockedAt', 'unlockedBy'])
+        && request.resource.data.unlocked is bool && optStr(request.resource.data, 'label', 80);
+      allow delete: if isApprover();
+    }
+
+    // ---------- Voice & video messages for James ----------
+    match /messages/{id} {
+      allow create: if newDoc().keys().hasAll(['name', 'kind', 'path', 'contentType', 'size', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['name', 'relationship', 'caption', 'kind', 'path', 'contentType', 'size', 'durationSec', 'tataVoice', 'status', 'createdAt'])
+        && str(newDoc().name, 1, 80) && optStr(newDoc(), 'relationship', 80) && optStr(newDoc(), 'caption', 300)
+        && newDoc().kind in ['audio', 'video']
+        && str(newDoc().path, 1, 300) && newDoc().path.matches('messages/' + id + '/[^/]+')
+        && str(newDoc().contentType, 1, 100) && newDoc().contentType.matches('(audio|video)/.*')
+        && newDoc().size is int && newDoc().size > 0 && newDoc().size <= 100 * 1024 * 1024
+        && (!('durationSec' in newDoc()) || (newDoc().durationSec is number && newDoc().durationSec >= 0 && newDoc().durationSec <= 310))
+        && newDoc().createdAt == request.time
+        && ((newDoc().status == 'pending' && !('tataVoice' in newDoc()))
+            || (isApprover() && newDoc().status == 'approved' && newDoc().get('tataVoice', false) is bool));   // approvers can post directly
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow update: if isApprover() && reviewOnlyPlus(['tataVoice']);
+      allow delete: if isApprover();
+    }
+
+    // ---------- Light a candle ----------
+    // Every candle bumps stats/candles.count by exactly 1. A candle with a note also writes candles/{id} (pending until approved).
+    match /stats/candles {
+      allow get: if true;
+      allow update: if request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1;
+    }
+    match /candles/{id} {
+      allow create: if newDoc().keys().hasAll(['note', 'status', 'createdAt']) && newDoc().keys().hasOnly(['name', 'note', 'status', 'createdAt'])
+        && str(newDoc().note, 1, 140) && optStr(newDoc(), 'name', 60)
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/stats/candles).data.count == get(/databases/$(database)/documents/stats/candles).data.count + 1;
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
     }
 

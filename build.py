@@ -63,7 +63,7 @@ def thumbs(stems, cls='grid', extra_from=None):
 
 def page(fname, title, nav, body, extra_head='', extra_js=''):
     open(os.path.join(ROOT, fname), 'w').write(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)}</title><meta name="robots" content="noindex"><link rel="stylesheet" href="assets/style.css">{extra_head}</head><body>
+<title>{e(title)}</title><meta name="robots" content="noindex"><link rel="icon" href="data:,"><link rel="stylesheet" href="assets/style.css">{extra_head}</head><body>
 {nav}
 {body}
 <footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span> <a class="admin-link" href="admin.html" style="opacity:.6;font-size:.85em;margin-left:.75em">Family approvals</a></footer>
@@ -74,7 +74,8 @@ FBV = '12.6.0'
 HP = '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>'
 def fb_data():
     return dict(config=CFG.get('firebase', {}), approvers=[a.lower() for a in CFG.get('approvers', [])],
-                uploads=bool(CFG.get('uploads_enabled')), birthday=CFG.get('james_birthday', ''))
+                uploads=bool(CFG.get('uploads_enabled')), birthday=CFG.get('james_birthday', ''),
+                milestones=CFG.get('milestones', []), tata_birthday=CFG.get('birthday', ''), remembrance=CFG.get('remembrance_date', ''))
 def fb_js(name):
     if not CFG.get('firebase'): return ''
     return f'<script>window.FB={json.dumps(fb_data())};</script><script type="module" src="assets/{name}"></script>'
@@ -95,9 +96,15 @@ def letter_form():
         '<label>Your name<input name="from" required maxlength="80" autocomplete="name"></label>'
         '<label class="check"><input type="checkbox" name="anon"> Show me to James as "Someone who loves you"</label>'
         '<label>Title on the envelope (optional)<input name="label" maxlength="120" placeholder="For your 16th birthday, For your graduation day…"></label>' + ages +
-        '<label>Open on<input type="date" name="unlock" required></label>'
+        '<fieldset class="when"><legend>When should James open it?</legend>'
+        '<label class="check"><input type="radio" name="when" value="milestone" checked> At a moment in her life</label>'
+        '<label class="when-ms">Moment<select name="milestone">' + ''.join(f'<option value="{e(m["id"])}">{e(m["label"])}</option>' for m in CFG.get('milestones', [])) + '<option value="custom">Something else…</option></select></label>'
+        '<label class="when-custom" hidden>Describe the moment<input name="milestoneLabel" maxlength="80" placeholder="The day you get your first job…"></label>'
+        '<label class="check"><input type="radio" name="when" value="date"> On a date</label>'
+        '<label class="when-date" hidden>Open on<input type="date" name="unlock"></label>'
+        '<p class="small">Moment letters stay sealed until your Tata\'s family marks that moment as reached. “Whenever you miss me” letters can be read as soon as the family approves them.</p></fieldset>'
         '<label>Your letter<textarea name="text" required minlength="10" maxlength="20000" rows="10"></textarea></label>'
-        '<p class="small">Your letter is sealed the moment you send it. Nobody can read it, not even the family, until the day you pick. '
+        '<p class="small">Your letter is sealed the moment you send it. Nobody can read it, not even the family, until its day or moment comes. '
         'The family only sees your name, the title and the date.</p>'
         '<button type="submit" class="gbtn">Seal my letter</button><p class="form-msg" role="status" aria-live="polite"></p></form>')
 def upload_block():
@@ -116,7 +123,8 @@ def write_rules():
     ap = json.dumps([a.lower() for a in CFG.get('approvers', [])])
     for n in ('firestore.rules', 'storage.rules'):
         t = open(os.path.join(ROOT, 'firebase', n + '.in')).read()
-        open(os.path.join(ROOT, n), 'w').write(t.replace('__APPROVERS__', ap))
+        ms = json.dumps([m['id'] for m in CFG.get('milestones', [])])
+        open(os.path.join(ROOT, n), 'w').write(t.replace('__APPROVERS__', ap).replace('__MILESTONES__', ms))
 
 def main():
     for d in ('full','thumb','video'): os.makedirs(f'{M}/{d}', exist_ok=True)
@@ -141,7 +149,8 @@ def main():
 
     def b_potd():
         return ('<div class="potd"><a id="potd-link" class="potd-img" href="#"><img id="potd-img" alt="Photo of the day"></a>'
-                '<div><div class="eyebrow">Photo of the Day</div><p>A different photo of your Tata every day. Tap to see it bigger.</p></div></div>')
+                '<div><div class="eyebrow">Photo of the Day</div><p id="potd-date" class="small"></p><p id="potd-cap">A different photo of your Tata every day.</p>'
+                '<p><a href="#" id="potd-open" class="potd-open">Open it bigger →</a></p></div></div>')
     def b_photos():
         # Show a first batch only; gallery.js reveals more in batches. All photos stay in the page, so the lightbox can page through every one.
         n0 = int(CFG.get('gallery_initial', 24)); bt = int(CFG.get('gallery_batch', 24))
@@ -183,7 +192,33 @@ def main():
         nh = f'<p class="center prose" style="font-style:italic;margin-bottom:1rem">♪ {e(note)}</p>' if note else ''
         if u: return nh + f'<div class="playlist"><iframe src="{e(u)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" title="Tata&#39;s Playlist"></iframe></div>'
         return '<div class="soon">♪<p>Playlist coming soon</p><p class="placeholder">[Songs your Tata loved, to be added by family]</p></div>'
-    B = dict(potd=b_potd, photos=b_photos, videos=b_videos, memories=b_memories, letters=b_letters, playlist=b_playlist)
+    def b_messages():
+        if not CFG.get('firebase'): return ''
+        return ('<p class="center prose">Recorded messages for James from the people who loved her Tata. Press play to hear them.</p>'
+                '<div id="live-messages" class="messages"></div><p class="placeholder" id="messages-empty">[Voice and video messages will appear here]</p>'
+                '<details class="formbox"><summary class="gbtn">Record a message for James</summary>'
+                '<form id="message-form" class="fbform" novalidate>' + HP +
+                '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
+                '<label>How you knew Tata (optional)<input name="relationship" maxlength="80"></label>'
+                '<div class="recorder"><div class="rec-buttons"><button type="button" class="gbtn ghost" data-rec="audio">🎙 Record voice</button>'
+                '<button type="button" class="gbtn ghost" data-rec="video">🎥 Record video</button></div>'
+                '<video class="rec-live" playsinline muted hidden></video><p class="rec-status small" aria-live="polite"></p>'
+                '<button type="button" class="gbtn rec-stop" hidden>■ Stop</button><div class="rec-preview"></div></div>'
+                '<label>…or choose a clip<input type="file" name="clip" accept="audio/*,video/*"></label>'
+                '<p class="small">Up to 5 minutes and 100 MB. Messages appear here after James\'s family has listened to them.</p>'
+                '<button type="submit" class="gbtn">Send message</button><p class="form-msg" role="status" aria-live="polite"></p></form></details>')
+    def b_candles():
+        if not CFG.get('firebase'): return ''
+        return ('<div class="candles" id="candle-box"><p class="center candle-special" id="candle-special" hidden></p>'
+                '<p class="center candle-count" id="candle-count">&nbsp;</p>'
+                '<div class="candle-wall" id="candle-wall" aria-hidden="true"></div>'
+                '<form id="candle-form" class="candle-form" novalidate>' + HP +
+                '<label>A few words for Tata (optional)<input name="note" maxlength="140" placeholder="Miss you, Jim. Ride on."></label>'
+                '<label>Your name (optional)<input name="name" maxlength="60" autocomplete="name"></label>'
+                '<button type="submit" class="gbtn candle-btn">🕯 Light a candle</button><p class="form-msg" role="status" aria-live="polite"></p>'
+                '<p class="small">Every candle is counted right away. Notes appear after James\'s family has read them.</p></form>'
+                '<div class="candle-notes" id="candle-notes"></div></div>')
+    B = dict(messages=b_messages, candles=b_candles, potd=b_potd, photos=b_photos, videos=b_videos, memories=b_memories, letters=b_letters, playlist=b_playlist)
     def sec(s):
         inner = B[s['builtin']]() if s.get('builtin') else open(os.path.join(ROOT, s['file'])).read()
         h2 = '' if s.get('builtin') == 'potd' else f'<h2>{e(s["title"])}</h2>'
@@ -231,10 +266,9 @@ def main():
     if CFG.get('firebase'):
         adm = ('<section class="admin"><h2>Approvals</h2><p class="center" id="who">Loading…</p><p class="cta">'
                '<button class="gbtn" id="signin" hidden>Sign in with Google</button><button class="gbtn ghost" id="signout" hidden>Sign out</button></p>'
-               '<div id="queue" hidden><p class="center" id="counts"></p>'
-               '<h3>Memories</h3><div id="q-memories" class="queue"></div>'
-               '<h3>Photos &amp; videos</h3><div id="q-uploads" class="queue"></div>'
-               '<h3>Letters for Later (envelopes only)</h3><p class="small center">You can see who wrote each letter and when it opens. The letter itself stays locked until its day, for everyone.</p><div id="q-letters" class="queue"></div></div></section>')
+               '<div id="queue" hidden><p class="center" id="counts"></p><div id="queues"></div>'
+               '<div class="qsec"><h3>Grow-up milestones</h3><p class="small center">When James reaches one of these moments, mark it here. Every approved letter waiting for it opens for her. “Whenever you miss me” letters open as soon as you approve them.</p><div id="q-milestones" class="queue"></div></div>'
+               '<div id="admin-extra"></div></div></section>')
         page('admin.html', 'Approvals · ' + CFG['title'], navbar('index.html'), adm, extra_js=fb_js('admin.js'))
     print(f'Built: {len(stems)} photos, {len(vstems)} videos; timeline years={len(years)} undated={len(groups.get("undated",[]))}; map=' + ', '.join(f'{k}:{len(v)}' for k, v in byreg.items()))
 

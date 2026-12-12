@@ -2,7 +2,7 @@
 // Config comes from window.FB (written by build.py from site.json). Nothing here can read pending items or sealed letters:
 // Firestore security rules enforce that, this file just asks.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, serverTimestamp, Timestamp, writeBatch }
+import { getFirestore, collection, doc, setDoc, getDoc, getDocs, query, where, serverTimestamp, Timestamp, writeBatch, increment }
   from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 const C = window.FB || {};
 const app = initializeApp(C.config);
@@ -56,11 +56,19 @@ if (mf) mf.addEventListener('submit', async ev => {
   busy(mf, false);
 });
 
-// ---------- Letters for Later ----------
+// ---------- Letters for Later (date or grow-up milestone) ----------
+const MS = Object.fromEntries((C.milestones || []).map(m => [m.id, m.label]));
 const lf = $('letter-form');
 if (lf) {
-  const dateIn = lf.querySelector('[name=unlock]'), ageSel = lf.querySelector('[name=age]');
+  const dateIn = lf.querySelector('[name=unlock]'), ageSel = lf.querySelector('[name=age]'), msSel = lf.querySelector('[name=milestone]');
   const tomorrow = new Date(Date.now() + 2 * 864e5); dateIn.min = tomorrow.toISOString().slice(0, 10); dateIn.max = '2099-12-31';
+  const sync = () => {
+    const w = lf.querySelector('[name=when]:checked')?.value || 'date';
+    lf.querySelector('.when-ms').hidden = w !== 'milestone'; lf.querySelector('.when-date').hidden = w !== 'date';
+    lf.querySelector('.when-custom').hidden = !(w === 'milestone' && msSel.value === 'custom');
+    if (ageSel) ageSel.closest('label').hidden = w !== 'date';
+  };
+  lf.querySelectorAll('[name=when]').forEach(r => r.addEventListener('change', sync)); msSel.addEventListener('change', sync); sync();
   if (ageSel && C.birthday) ageSel.addEventListener('change', () => {
     const a = +ageSel.value; if (!a) return; const [y, m, d] = C.birthday.split('-').map(Number);
     dateIn.value = String(y + a).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
@@ -69,19 +77,38 @@ if (lf) {
   lf.addEventListener('submit', async ev => {
     ev.preventDefault();
     const f = new FormData(lf), from = (f.get('from') || '').trim(), text = (f.get('text') || '').trim(), label = (f.get('label') || '').trim();
-    if (trap(lf)) { lf.reset(); return msg(lf, 'Thank you! Your letter is sealed.', true); }
-    if (!from || text.length < 10 || !f.get('unlock')) return msg(lf, 'Please add your name, your letter, and the day it should open.', false);
-    const [y, m, d] = String(f.get('unlock')).split('-').map(Number), when = new Date(y, m - 1, d, 0, 0, 0);
-    if (!(when > new Date(Date.now() + 864e5 + 6e4))) return msg(lf, 'Please pick a day at least two days from now.', false);
+    const w = f.get('when') || 'date';
+    if (trap(lf)) { lf.reset(); sync(); return msg(lf, 'Thank you! Your letter is sealed.', true); }
+    if (!from || text.length < 10) return msg(lf, 'Please add your name and your letter.', false);
+    let when = null, ms = null, msLabel = '';
+    if (w === 'date') {
+      if (!f.get('unlock')) return msg(lf, 'Please pick the day it should open.', false);
+      const [y, m, d] = String(f.get('unlock')).split('-').map(Number); when = new Date(y, m - 1, d, 0, 0, 0);
+      if (!(when > new Date(Date.now() + 864e5 + 6e4))) return msg(lf, 'Please pick a day at least two days from now.', false);
+    } else {
+      ms = f.get('milestone'); msLabel = (f.get('milestoneLabel') || '').trim();
+      if (ms === 'custom' && !msLabel) return msg(lf, 'Please describe the moment.', false);
+    }
     busy(lf, true); msg(lf, 'Sealing your letter…', true);
     try {
-      const id = doc(collection(db, 'letters')).id, unlockAt = Timestamp.fromDate(when), b = writeBatch(db);
-      b.set(doc(db, 'letterBodies', id), { text: text.slice(0, 20000), unlockAt });
-      const meta = { from: from.slice(0, 80), showFrom: !f.get('anon'), unlockAt, status: 'pending', createdAt: serverTimestamp() };
+      const id = doc(collection(db, 'letters')).id, b = writeBatch(db);
+      const meta = { from: from.slice(0, 80), showFrom: !f.get('anon'), status: 'pending', createdAt: serverTimestamp() };
       if (label) meta.label = label.slice(0, 120);
+      let done;
+      if (when) {
+        const unlockAt = Timestamp.fromDate(when); meta.unlockAt = unlockAt;
+        b.set(doc(db, 'letterBodies', id), { text: text.slice(0, 20000), unlockAt });
+        done = 'Nobody can read it, not even the family, until ' + when.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '.';
+      } else {
+        const mid = ms === 'custom' ? 'custom-' + id : ms; meta.milestone = mid;
+        if (ms === 'custom') meta.milestoneLabel = msLabel.slice(0, 80);
+        b.set(doc(db, 'letterBodies', id), { text: text.slice(0, 20000), milestone: mid });
+        done = ms === 'miss-me' ? 'James will be able to open it whenever she misses her Tata, once the family has approved it.'
+          : 'It stays sealed, even from the family, until “' + (ms === 'custom' ? msLabel : MS[ms]) + '” comes.';
+      }
       b.set(doc(db, 'letters', id), meta);
       await b.commit();
-      lf.reset(); msg(lf, 'Your letter is sealed. Nobody can read it, not even the family, until ' + when.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) + '.', true);
+      lf.reset(); sync(); msg(lf, 'Your letter is sealed. ' + done, true);
     } catch (e) { console.error(e); msg(lf, 'Sorry, that did not go through. Please try again.', false); }
     busy(lf, false);
   });
@@ -111,10 +138,114 @@ if (uf && C.uploads) uf.addEventListener('submit', async ev => {
   busy(uf, false);
 });
 
+
+// ---------- Voice & video messages ----------
+const MSG_MAX = 100 * MB, MSG_SECS = 300;
+const msgf = $('message-form');
+let recorded = null;   // { file, secs }
+function mediaSecs(file) {
+  return new Promise(res => {
+    const el = document.createElement(/^video/.test(file.type) ? 'video' : 'audio'); el.preload = 'metadata';
+    el.onloadedmetadata = () => { res(isFinite(el.duration) ? el.duration : null); URL.revokeObjectURL(el.src); };
+    el.onerror = () => res(null); el.src = URL.createObjectURL(file); setTimeout(() => res(null), 5000);
+  });
+}
+if (msgf) {
+  const live = msgf.querySelector('.rec-live'), stat = msgf.querySelector('.rec-status'), stopB = msgf.querySelector('.rec-stop'), prev = msgf.querySelector('.rec-preview');
+  let rec = null, stream = null, t0 = 0, tick = null, auto = null;
+  const pick = kind => (kind === 'video' ? ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'] : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'])
+    .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+  const stopAll = () => { clearInterval(tick); clearTimeout(auto); stream && stream.getTracks().forEach(t => t.stop()); stream = null; live.hidden = true; live.srcObject = null; stopB.hidden = true; };
+  msgf.querySelectorAll('[data-rec]').forEach(btn => btn.addEventListener('click', async () => {
+    const kind = btn.dataset.rec;
+    if (!navigator.mediaDevices || !window.MediaRecorder) { stat.textContent = 'Recording is not supported in this browser. You can choose a clip instead.'; return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(kind === 'video' ? { audio: true, video: { width: { ideal: 640 }, height: { ideal: 480 } } } : { audio: true });
+    } catch (e) { stat.textContent = 'Could not use the ' + (kind === 'video' ? 'camera' : 'microphone') + '. Please allow access, or choose a clip instead.'; return; }
+    const type = pick(kind), chunks = [];
+    rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 96000, videoBitsPerSecond: 1000000 } : undefined);
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      const secs = Math.round((Date.now() - t0) / 1000), base = (rec.mimeType || type || (kind + '/webm')).split(';')[0];
+      const file = new File(chunks, 'message.' + (base.split('/')[1] || 'webm'), { type: base });
+      recorded = { file, secs }; stopAll();
+      prev.innerHTML = ''; const el = document.createElement(kind); el.controls = true; el.src = URL.createObjectURL(file); if (kind === 'video') el.playsInline = true; prev.appendChild(el);
+      stat.textContent = 'Recorded ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + '. Listen back, then press Send, or record again.';
+    };
+    if (kind === 'video') { live.hidden = false; live.srcObject = stream; live.play().catch(() => {}); }
+    recorded = null; prev.innerHTML = ''; rec.start(1000); t0 = Date.now(); stopB.hidden = false;
+    tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); stat.textContent = '● Recording ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' (up to 5:00)'; }, 500);
+    auto = setTimeout(() => rec.state === 'recording' && rec.stop(), MSG_SECS * 1000);
+  }));
+  stopB.addEventListener('click', () => rec && rec.state === 'recording' && rec.stop());
+  msgf.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = new FormData(msgf), name = (f.get('name') || '').trim(), relationship = (f.get('relationship') || '').trim();
+    if (trap(msgf)) { msgf.reset(); return msg(msgf, 'Thank you! Your message was sent.', true); }
+    let file = recorded?.file, secs = recorded?.secs ?? null;
+    const picked = f.get('clip'); if (picked && picked.size) { file = picked; secs = await mediaSecs(picked); }
+    if (!name || !file) return msg(msgf, 'Please add your name and record or choose a message.', false);
+    if (!/^(audio|video)\//.test(file.type)) return msg(msgf, 'Please choose an audio or video clip.', false);
+    if (file.size > MSG_MAX) return msg(msgf, 'That clip is too big (up to 100 MB).', false);
+    if (secs != null && secs > MSG_SECS + 5) return msg(msgf, 'That clip is longer than 5 minutes. Please trim it or record a shorter one.', false);
+    busy(msgf, true);
+    try {
+      const ref = doc(collection(db, 'messages')), path = 'messages/' + ref.id + '/' + safeName(file.name);
+      await put(path, file, p => msg(msgf, 'Sending… ' + Math.round(p * 100) + '%', true));
+      const data = { name: name.slice(0, 80), kind: /^video/.test(file.type) ? 'video' : 'audio', path, contentType: file.type.slice(0, 100), size: file.size, status: 'pending', createdAt: serverTimestamp() };
+      if (relationship) data.relationship = relationship.slice(0, 80);
+      if (secs != null) data.durationSec = Math.min(310, Math.max(0, Math.round(secs)));
+      await setDoc(ref, data);
+      msgf.reset(); recorded = null; prev.innerHTML = ''; stat.textContent = '';
+      msg(msgf, 'Thank you! Your message was sent. It will appear here once the family has listened to it.', true);
+    } catch (e) { console.error(e); msg(msgf, 'Sorry, that did not go through. Please try again.', false); }
+    busy(msgf, false);
+  });
+}
+
+// ---------- Light a candle ----------
+const CANDLE_WALL_MAX = 160;
+const md = (() => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+const preview = new URLSearchParams(location.search).get('preview');
+function flame(i, fresh) { const s = document.createElement('span'); s.className = 'cflame' + (fresh ? ' fresh' : ''); s.style.animationDelay = ((i * 37) % 23) / 10 + 's'; return s; }
+function setCount(n) { const el = $('candle-count'); if (el) el.textContent = n === 1 ? '1 candle lit for Tata' : n.toLocaleString() + ' candles lit for Tata'; }
+let candles = 0;
+async function showCandles() {
+  const wall = $('candle-wall'); if (!wall) return;
+  const sec = $('candle-box').closest('section'), sp = $('candle-special');
+  const bday = C.tata_birthday && (md === C.tata_birthday || preview === 'birthday'), rem = C.remembrance && (md === C.remembrance || preview === 'remembrance');
+  if (bday || rem) { sec.classList.add('special-day'); sp.hidden = false; sp.textContent = bday ? 'Today is your Tata\'s birthday. Light a candle for him, James.' : 'Today we remember your Tata together. Light a candle for him.'; }
+  try { const s = await getDoc(doc(db, 'stats', 'candles')); candles = s.exists() ? (s.data().count || 0) : 0; } catch (e) { candles = 0; }
+  setCount(candles);
+  for (let i = 0; i < Math.min(candles, CANDLE_WALL_MAX); i++) wall.appendChild(flame(i));
+  if (candles > CANDLE_WALL_MAX) { const m = document.createElement('span'); m.className = 'cmore'; m.textContent = '+' + (candles - CANDLE_WALL_MAX).toLocaleString(); wall.appendChild(m); }
+  const rows = (await approved('candles')).docs.map(d => d.data()).sort((a, b) => byDate(b, a));
+  const notes = $('candle-notes');
+  notes.innerHTML = rows.map(r => '<p class="cnote"><span>🕯</span> ' + esc(r.note) + (r.name ? ' <cite>— ' + esc(r.name) + '</cite>' : '') + '</p>').join('');
+}
+const cf = $('candle-form');
+if (cf) cf.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = new FormData(cf), note = (f.get('note') || '').trim(), name = (f.get('name') || '').trim();
+  if (trap(cf)) { cf.reset(); return msg(cf, 'Your candle is lit.', true); }
+  busy(cf, true);
+  try {
+    const b = writeBatch(db);
+    b.update(doc(db, 'stats', 'candles'), { count: increment(1) });
+    if (note) { const d = { note: note.slice(0, 140), status: 'pending', createdAt: serverTimestamp() }; if (name) d.name = name.slice(0, 60); b.set(doc(collection(db, 'candles')), d); }
+    await b.commit();
+    candles++; setCount(candles); const wall = $('candle-wall');
+    if (candles <= CANDLE_WALL_MAX) wall.appendChild(flame(candles, true));
+    cf.reset(); msg(cf, note ? 'Your candle is lit. Your note will appear once the family has read it.' : 'Your candle is lit. Thank you.', true);
+  } catch (e) { console.error(e); msg(cf, 'Sorry, the candle did not light. Please try again.', false); }
+  setTimeout(() => busy(cf, false), 4000);
+});
+
 // ---------- Approved content (public reads; rules only return approved items) ----------
 const approved = c => getDocs(query(collection(db, c), where('status', '==', 'approved')));
 const byDate = (a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0);
 async function url(path) { const { m, s } = await storage(); return m.getDownloadURL(m.ref(s, path)); }
+window.FBAPI = { db, approved, url, esc, byDate, storage };
 
 async function showMemories() {
   const box = $('live-memories'); if (!box) return;
@@ -130,30 +261,71 @@ async function showMemories() {
 }
 async function showUploads() {
   const box = $('shared-photos'); if (!box || !C.uploads) return;
-  const rows = (await approved('uploads')).docs.map(d => ({ id: d.id, ...d.data() })).sort(byDate);
+  const rows = (await approved('uploads')).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => byDate(a, b) || (a.id < b.id ? -1 : 1));
   if (!rows.length) return;
-  const grid = box.querySelector('.grid'); box.hidden = false;
+  const grid = box.querySelector('.grid'); box.hidden = false; const potd = [];
   for (const r of rows) {
     try {
       const u = await url(r.path);
       if (/^video\//.test(r.contentType)) { const v = document.createElement('video'); v.controls = true; v.preload = 'metadata'; v.playsInline = true; v.src = u; box.querySelector('.videos').appendChild(v); }
-      else { const a = document.createElement('a'); a.className = 'lb'; a.href = u; a.innerHTML = '<img src="' + esc(u) + '" loading="lazy" alt="' + esc(r.caption || 'Photo shared by ' + r.name) + '">'; grid.appendChild(a); window.lbAdd && window.lbAdd(a); }
+      else {
+        const a = document.createElement('a'); a.className = 'lb'; a.href = u; a.innerHTML = '<img src="' + esc(u) + '" loading="lazy" alt="' + esc(r.caption || 'Photo shared by ' + r.name) + '">'; grid.appendChild(a); window.lbAdd && window.lbAdd(a);
+        potd.push({ full: u, cap: (r.caption ? r.caption + ' · ' : '') + 'Shared by ' + r.name });
+      }
+    } catch (e) { console.warn(e); }
+  }
+  // Photo of the day draws from the gallery plus approved uploads, same pick for everyone on a given date
+  if (potd.length && window.POTD_STATIC && window.potdShow) { const all = window.POTD_STATIC.concat(potd); window.potdShow(all[window.POTD_HASH % all.length]); }
+}
+async function showMessages() {
+  const box = $('live-messages'); if (!box) return;
+  const rows = (await approved('messages')).docs.map(d => ({ id: d.id, ...d.data() })).sort(byDate);
+  if (!rows.length) return;
+  $('messages-empty')?.remove();
+  for (const r of rows) {
+    try {
+      const u = await url(r.path), el = document.createElement('figure'); el.className = 'msgcard';
+      el.innerHTML = (r.kind === 'video' ? '<video controls preload="metadata" playsinline src="' + esc(u) + '"></video>' : '<audio controls preload="none" src="' + esc(u) + '"></audio>') +
+        '<figcaption>' + (r.kind === 'video' ? '🎥 ' : '🎙 ') + esc(r.name) + (r.relationship ? ', ' + esc(r.relationship) : '') + (r.caption ? '<br><span class="small">' + esc(r.caption) + '</span>' : '') + '</figcaption>';
+      box.appendChild(el);
+      fixDuration(el.querySelector('audio,video'));
     } catch (e) { console.warn(e); }
   }
 }
+// Browser-recorded webm files have no duration header; nudge the player so the seek bar works.
+function fixDuration(m) {
+  if (!m) return;
+  m.addEventListener('loadedmetadata', () => {
+    if (m.duration !== Infinity) return;
+    const back = () => { m.removeEventListener('timeupdate', back); m.currentTime = 0; };
+    m.addEventListener('timeupdate', back); m.currentTime = 1e101;
+  });
+}
 async function showLetters() {
   const box = $('live-letters'); if (!box) return;
-  const rows = (await approved('letters')).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.unlockAt.toMillis() - b.unlockAt.toMillis());
+  const rows = (await approved('letters')).docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.unlockAt ? a.unlockAt.toMillis() : 9e15) - (b.unlockAt ? b.unlockAt.toMillis() : 9e15));
+  let reached = new Set();
+  if (rows.some(l => l.milestone)) { try { (await getDocs(collection(db, 'milestones'))).forEach(d => d.data().unlocked && reached.add(d.id)); } catch (e) {} }
   const now = Date.now(), fmt = t => t.toDate().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   for (const l of rows) {
     const from = l.showFrom ? esc(l.from) : 'Someone who loves you', el = document.createElement('article');
+    const whenTxt = l.unlockAt ? 'Opens ' + fmt(l.unlockAt) : 'Opens: ' + (l.milestoneLabel || MS[l.milestone] || 'a special moment');
+    const canOpen = l.unlockAt ? l.unlockAt.toMillis() <= now : (l.milestone === 'miss-me' || reached.has(l.milestone));
     let body = null;
-    if (l.unlockAt.toMillis() <= now) { try { const s = await getDoc(doc(db, 'letterBodies', l.id)); if (s.exists()) body = s.data().text; } catch (e) {} }
-    if (body != null) { el.className = 'letter open'; el.innerHTML = '<div class="eyebrow">' + esc(l.label || '') + '</div><p>' + esc(body).replace(/\n/g, '<br>') + '</p><cite>From ' + from + '</cite>'; }
-    else { el.className = 'letter sealed'; el.innerHTML = '<div class="seal">✉</div><div class="eyebrow">Sealed</div><h3>' + esc(l.label || 'Opens on ' + fmt(l.unlockAt)) + '</h3><p>Opens ' + fmt(l.unlockAt) + '</p><cite>From ' + from + '</cite>'; }
+    if (canOpen) { try { const s = await getDoc(doc(db, 'letterBodies', l.id)); if (s.exists()) body = s.data().text; } catch (e) {} }
+    if (body != null) {
+      el.className = 'letter open' + (l.milestone === 'miss-me' ? ' missme' : '');
+      el.innerHTML = '<div class="eyebrow">' + esc(l.label || (l.milestone ? (l.milestoneLabel || MS[l.milestone] || '') : '')) + '</div><details><summary>Open this letter</summary><p>' + esc(body).replace(/\n/g, '<br>') + '</p></details><cite>From ' + from + '</cite>';
+    } else {
+      el.className = 'letter sealed';
+      el.innerHTML = '<div class="seal">✉</div><div class="eyebrow">Sealed</div><h3>' + esc(l.label || (l.unlockAt ? 'Opens on ' + fmt(l.unlockAt) : (l.milestoneLabel || MS[l.milestone] || 'For a special moment'))) + '</h3><p>' + esc(whenTxt) + '</p><cite>From ' + from + '</cite>';
+    }
     box.appendChild(el);
   }
 }
 showMemories().catch(e => console.warn('memories', e));
 showUploads().catch(e => console.warn('uploads', e));
 showLetters().catch(e => console.warn('letters', e));
+showMessages().catch(e => console.warn('messages', e));
+showCandles().catch(e => console.warn('candles', e));

@@ -62,7 +62,7 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}nav .h
 .soonbox{background:var(--card);border:1px dashed #d9c7ad;border-radius:12px;padding:.8rem 1rem}
 .fbform{text-align:left;background:#fff;border:1px solid #eadfce;border-radius:14px;padding:1.2rem;margin-top:1rem;font-family:system-ui,sans-serif}
 .fbform label{display:block;margin:0 0 .9rem;font-size:.92rem;color:var(--muted)}.fbform label.check{display:flex;gap:.5rem;align-items:center}
-.fbform input:not([type=checkbox]),.fbform textarea,.fbform select{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:inherit;font-size:1rem;color:var(--ink);background:#fffdf9}
+.fbform input:not([type=checkbox]):not([type=radio]),.fbform textarea,.fbform select{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:inherit;font-size:1rem;color:var(--ink);background:#fffdf9}
 .fbform textarea{font-family:Georgia,serif;line-height:1.5}.fbform .small{font-size:.85rem;color:var(--muted)}
 .form-msg{min-height:1.2em;margin:.6rem 0 0}.form-msg.ok{color:#3c7a4a}.form-msg.err{color:#9c4a3c}
 .hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
@@ -74,3 +74,34 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}nav .h
 .admin .actions{margin-top:.6rem}.admin button{font-family:system-ui,sans-serif;padding:.4rem .9rem;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer;margin:.2rem .3rem .2rem 0}
 .admin button.ghost{background:none;color:var(--accent)}.admin button.danger{border-color:#999;color:#666}
 .admin .thumb img,.admin .thumb video{max-width:100%;max-height:320px;border-radius:8px}.admin .muted{color:var(--muted)}.admin h3{margin-top:2rem}
+
+/* ---- Phase 1: messages, candles, milestone letters, photo of the day ---- */
+.potd-open{font-family:system-ui,sans-serif;font-size:.9rem;color:var(--accent)}#potd-date{margin:0;color:var(--muted)}
+.messages{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:1rem 0}
+.msgcard{margin:0;background:#fff;border:1px solid #eadfce;border-radius:12px;padding:.9rem}.msgcard audio,.msgcard video{width:100%;border-radius:8px}
+.msgcard figcaption{margin-top:.5rem;color:var(--muted);font-size:.95rem}
+.recorder{border:1px dashed #d9c7ad;border-radius:12px;padding:.8rem;margin:0 0 .9rem;text-align:center}.rec-live,.rec-preview video{width:100%;max-height:320px;border-radius:8px;background:#000}
+.rec-preview audio{width:100%}.rec-status{min-height:1.2em;margin:.4rem 0}
+.fbform fieldset.when{border:1px solid #eadfce;border-radius:10px;padding:.6rem .9rem;margin:0 0 .9rem}.fbform fieldset.when legend{color:var(--ink);font-size:.95rem;padding:0 .3rem}
+.fbform [hidden]{display:none!important}
+.letter details summary{cursor:pointer;color:var(--accent);font-family:system-ui,sans-serif;font-size:.9rem;margin:.4rem 0}.letter.missme{background:#fffaf2}
+.candles{text-align:center}.candle-count{font-size:1.3rem;margin:.2rem 0 1rem}
+.candle-wall{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:44rem;margin:0 auto 1.2rem;padding:1rem;border-radius:16px;background:radial-gradient(ellipse at center,#3a2c22 0%,#2a211b 70%);min-height:70px}
+.cflame{width:10px;height:26px;position:relative;display:inline-block}
+.cflame:before{content:"";position:absolute;bottom:0;left:2px;width:6px;height:12px;background:#f3ead9;border-radius:2px}
+.cflame:after{content:"";position:absolute;bottom:11px;left:1px;width:8px;height:13px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 50% 70%,#fff6c8 0%,#ffcf5a 45%,#ff8a2a 80%,transparent 100%);box-shadow:0 0 10px 3px rgba(255,190,90,.45);animation:flick 2.4s ease-in-out infinite;transform-origin:50% 100%}
+.cflame.fresh:after{animation:flick 2.4s ease-in-out infinite,lightup 1.2s ease-out}
+@keyframes flick{0%,100%{transform:scale(1) rotate(-1deg);opacity:.95}50%{transform:scale(1.08,.94) rotate(1.5deg);opacity:1}}
+@keyframes lightup{from{transform:scale(.1);opacity:0}to{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.cflame:after{animation:none}}
+.cmore{color:#f3ead9;font:600 .85rem system-ui;align-self:center;margin-left:.4rem}
+.candle-form{max-width:30rem;margin:0 auto;text-align:left;font-family:system-ui,sans-serif}.candle-form label{display:block;margin:0 0 .7rem;font-size:.9rem;color:var(--muted)}
+.candle-form input:not([type=checkbox]){display:block;width:100%;margin-top:.3rem;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:inherit;font-size:1rem;background:#fffdf9}
+.candle-form .candle-btn{display:block;margin:.4rem auto}.candle-form .small,.candle-form .form-msg{text-align:center}
+.candle-notes{columns:2 16rem;gap:1rem;margin-top:1.4rem;text-align:left}.cnote{break-inside:avoid;margin:0 0 .8rem;background:#fff;border:1px solid #eadfce;border-radius:10px;padding:.6rem .9rem}.cnote cite{color:var(--muted)}
+section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.candle-special{font-size:1.15rem;font-style:italic;color:#8a5a2b}
+.admin .qsec{margin-top:1.5rem}.admin .badge{font:600 .75rem system-ui;background:var(--accent);color:#fff;border-radius:999px;padding:.1rem .5rem;vertical-align:middle}
+.admin .thumb audio{width:100%}
+@media (max-width:600px){nav a{margin:0 .35rem}.potd{flex-direction:column;text-align:center}.potd-img{flex-basis:auto;width:100%;height:auto;aspect-ratio:1}.fbform{padding:.9rem}section{padding:2rem .9rem}}
+.fbform label.check input{margin:0}
+@media (max-width:600px){nav{white-space:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;text-align:left}nav .more{position:static}}

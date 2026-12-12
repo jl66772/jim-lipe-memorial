@@ -44,10 +44,24 @@
       "more": true
     },
     {
+      "id": "messages",
+      "builtin": "messages",
+      "title": "Messages for James",
+      "nav": "Messages",
+      "more": true
+    },
+    {
       "id": "memories",
       "builtin": "memories",
       "title": "Ask Tata's Friends",
       "nav": "Memories"
+    },
+    {
+      "id": "candles",
+      "builtin": "candles",
+      "title": "Light a Candle for Tata",
+      "nav": "Candles",
+      "more": true
     },
     {
       "id": "letters",
@@ -180,5 +194,36 @@
   "uploads_enabled": true,
   "_uploads_help": "Set true only after a Cloud Storage bucket exists (Blaze plan); ./deploy.sh then deploys storage.rules too.",
   "james_birthday": "",
-  "_james_birthday_help": "YYYY-MM-DD. If set, the letter form offers 'When she turns X'."
+  "_james_birthday_help": "YYYY-MM-DD. If set, the letter form offers 'When she turns X'.",
+  "milestones": [
+    {
+      "id": "high-school",
+      "label": "Your first day of high school"
+    },
+    {
+      "id": "sweet-16",
+      "label": "Your 16th birthday"
+    },
+    {
+      "id": "drivers-license",
+      "label": "The day you get your driver's license"
+    },
+    {
+      "id": "graduation",
+      "label": "Your graduation day"
+    },
+    {
+      "id": "wedding",
+      "label": "Your wedding day"
+    },
+    {
+      "id": "becoming-a-mom",
+      "label": "The day you become a mom"
+    },
+    {
+      "id": "miss-me",
+      "label": "Whenever you miss me"
+    }
+  ],
+  "_milestones_help": "Letter milestones. Approvers mark one 'reached' on admin.html to open its letters. 'miss-me' letters open as soon as they are approved."
 }

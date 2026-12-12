@@ -27,6 +27,11 @@ service firebase.storage {
       allow get: if isApprover() || docStatus('memories', id) == 'approved';
       allow delete: if isApprover();
     }
+    match /messages/{id}/{file} {
+      allow create: if resource == null && request.resource.contentType.matches('(audio|video)/.*') && request.resource.size <= 100 * 1024 * 1024;
+      allow get: if isApprover() || docStatus('messages', id) == 'approved';
+      allow delete: if isApprover();
+    }
     match /{all=**} { allow read, write: if false; }
   }
 }
