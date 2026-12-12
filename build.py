@@ -122,7 +122,9 @@ def main():
         return h + '</div>' + ('' if L else '<p class="placeholder">[No letters yet]</p>')
     def b_playlist():
         u = CFG.get('playlist_embed_url')
-        if u: return f'<div class="playlist"><iframe src="{e(u)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" title="Dad&#39;s Playlist"></iframe></div>'
+        note = CFG.get('playlist_note')
+        nh = f'<p class="center prose" style="font-style:italic;margin-bottom:1rem">♪ {e(note)}</p>' if note else ''
+        if u: return nh + f'<div class="playlist"><iframe src="{e(u)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" title="Dad&#39;s Playlist"></iframe></div>'
         return '<div class="soon">♪<p>Playlist coming soon</p><p class="placeholder">[Songs your dad loved, to be added by family]</p></div>'
     B = dict(potd=b_potd, photos=b_photos, videos=b_videos, memories=b_memories, letters=b_letters, playlist=b_playlist)
     def sec(s):
