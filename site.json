@@ -177,7 +177,7 @@
     "kxbuild@gmail.com"
   ],
   "_approvers_help": "Who can approve memories/photos and see letter envelopes. Edit here, then run ./deploy.sh (rewrites firestore.rules, storage.rules and admin.html).",
-  "uploads_enabled": false,
+  "uploads_enabled": true,
   "_uploads_help": "Set true only after a Cloud Storage bucket exists (Blaze plan); ./deploy.sh then deploys storage.rules too.",
   "james_birthday": "",
   "_james_birthday_help": "YYYY-MM-DD. If set, the letter form offers 'When she turns X'."
