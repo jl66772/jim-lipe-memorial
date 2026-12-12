@@ -22,7 +22,8 @@
       "*.rules",
       "firestore.indexes.json",
       "README.md",
-      "tools/**"
+      "tools/**",
+      "functions/**"
     ],
     "headers": [
       {
@@ -77,9 +78,23 @@
         "supportEmail": "diva@divacreations.haus",
         "authorizedRedirectUris": [
           "https://jim-lipe-memorial.web.app",
-          "https://jim-lipe-memorial.firebaseapp.com"
+          "https://jim-lipe-memorial.firebaseapp.com",
+          "https://tatatomorrow.com",
+          "https://www.tatatomorrow.com"
         ]
       }
     }
-  }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        "test",
+        ".git",
+        "*.local"
+      ]
+    }
+  ]
 }

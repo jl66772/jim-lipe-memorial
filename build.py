@@ -61,21 +61,35 @@ e = html.escape
 def thumbs(stems, cls='grid', extra_from=None):
     return f'<div class="{cls}">' + ''.join(f'<a class="lb{" g-extra" if extra_from is not None and i >= extra_from else ""}" href="media/full/{s}.webp"><img src="media/thumb/{s}.webp" loading="lazy" decoding="async" width="400" height="400" alt="Photo of Jim shared by family and friends"></a>' for i, s in enumerate(stems)) + '</div>'
 
-def page(fname, title, nav, body, extra_head='', extra_js=''):
+def page(fname, title, nav, body, extra_head='', extra_js='', tg_page=''):
+    fbc = CFG.get('firebase') or {}
+    tg = (f'<script>window.TG={json.dumps(dict(k=fbc.get("apiKey"), p=fbc.get("projectId")))};</script><script src="assets/toggles.js"></script>' if fbc else '')
+    rest = (f'<section class="resting" data-rest="{tg_page}"><h2>This page is resting for now</h2><p class="center prose">James\'s family has put this page away for a little while. Everything else is still here.</p><p class="cta"><a class="gbtn" href="index.html">Back to Tata\'s page</a></p></section>' if tg_page else '')
     open(os.path.join(ROOT, fname), 'w').write(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{e(title)}</title><meta name="robots" content="noindex"><link rel="icon" href="data:,"><link rel="stylesheet" href="assets/style.css">{extra_head}</head><body>
+<title>{e(title)}</title><meta name="robots" content="noindex"><link rel="icon" href="data:,"><link rel="stylesheet" href="assets/style.css">{tg}{extra_head}</head><body>
 {nav}
+<main{f' data-tg-page="{tg_page}"' if tg_page else ''}>
 {body}
-<footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span> <a class="admin-link" href="admin.html" style="opacity:.6;font-size:.85em;margin-left:.75em">Family approvals</a></footer>
+</main>{rest}
+<p class="paused-note">Sharing new things here is paused for a little while. Thank you for your patience.</p>
+<footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span> <a class="admin-link" href="admin.html" style="opacity:.6;font-size:.85em;margin-left:.75em">Family Dashboard</a></footer>
 <div id="lb"><button class="close" aria-label="Close">&times;</button><button class="prev" aria-label="Previous">&#8249;</button><img alt=""><button class="next" aria-label="Next">&#8250;</button><div class="count"></div></div>
 <script src="assets/lightbox.js"></script>{extra_js}</body></html>""")
 
+# Switches on the Family Dashboard (Firestore settings/site, key "off"). assets/toggles.js hides every element whose data-tg lists a turned-off key.
+FEATURE_TOGGLES = [('memory-form', 'Share-a-memory form'), ('letter-form', 'Letter form'), ('message-form', 'Record-a-message form'),
+                   ('uploads', 'Photo & video uploads'), ('voice-share', "Share Tata's voice form"), ('answer-form', 'Answer forms (Ask about Tata)'),
+                   ('reminders', 'Reminder sign-ups'), ('recipe-form', 'Recipe form'), ('saying-form', 'Sayings form')]
+PAGE_TOGGLES = [('timeline', 'Timeline page'), ('map', 'Adventure map page'), ('kitchen', 'Cookbook & Sayings page')]
+def toggles():
+    return dict(sections=[[x['id'], x.get('title') or x['id']] for x in CFG['sections']], features=FEATURE_TOGGLES, pages=PAGE_TOGGLES)
 FBV = '12.6.0'
 HP = '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>'
 def fb_data():
     return dict(config=CFG.get('firebase', {}), approvers=[a.lower() for a in CFG.get('approvers', [])],
                 uploads=bool(CFG.get('uploads_enabled')), birthday=CFG.get('james_birthday', ''),
-                milestones=CFG.get('milestones', []), tata_birthday=CFG.get('birthday', ''), remembrance=CFG.get('remembrance_date', ''))
+                milestones=CFG.get('milestones', []), tata_birthday=CFG.get('birthday', ''), remembrance=CFG.get('remembrance_date', ''),
+                notifications_live=bool(CFG.get('notifications_live')))
 def fb_js(name):
     if not CFG.get('firebase'): return ''
     return f'<script>window.FB={json.dumps(fb_data())};</script><script type="module" src="assets/{name}"></script>'
@@ -113,7 +127,7 @@ def upload_block():
         k = e(CFG.get('kululu_upload_url', ''))
         return ('<div class="formbox soonbox"><p class="center"><b>Uploading photos and videos here is coming soon.</b><br>'
                 f'Until December 31, 2026 you can still add them to the <a href="{k}" target="_blank" rel="noopener">Kululu album</a>, and they will show up here.</p></div>')
-    return ('<details class="formbox"><summary class="gbtn">Share your photos &amp; videos</summary><form id="upload-form" class="fbform" novalidate>' + HP +
+    return ('<details class="formbox" data-tg="uploads submit"><summary class="gbtn">Share your photos &amp; videos</summary><form id="upload-form" class="fbform" novalidate>' + HP +
         '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
         '<label>Caption (optional)<input name="caption" maxlength="300"></label>'
         '<label>Photos or videos<input type="file" name="files" multiple required accept="image/*,video/*"></label>'
@@ -125,6 +139,60 @@ def write_rules():
         t = open(os.path.join(ROOT, 'firebase', n + '.in')).read()
         ms = json.dumps([m['id'] for m in CFG.get('milestones', [])])
         open(os.path.join(ROOT, n), 'w').write(t.replace('__APPROVERS__', ap).replace('__MILESTONES__', ms))
+
+def admin_html():
+    """The private Family Dashboard (admin.html). Everything on it is loaded by assets/admin.js after an approver signs in;
+    the security rules refuse every private read to anyone else."""
+    tabs = [('approvals', 'Approvals'), ('published', 'Take down'), ('settings', 'Site settings'), ('ai', 'Tata AI'), ('tools', 'Family tools')]
+    t = '<div class="tabs" role="tablist">' + ''.join(f'<button type="button" role="tab" data-tab="{i}">{e(l)}<span class="badge" id="badge-{i}" hidden></span></button>' for i, l in tabs) + '</div>'
+    ap = ('<div class="tabpanel" data-panel="approvals"><p class="center" id="counts"></p><div id="queues"></div></div>')
+    pub = ('<div class="tabpanel" data-panel="published" hidden><p class="small center">Everything that is live on the site. <b>Hide</b> takes it off the site right away and can be undone. <b>Delete</b> removes it for good.</p>'
+           '<div class="filters"><label>Show<select id="pub-type"><option value="">Everything</option></select></label>'
+           '<label>Status<select id="pub-status"><option value="live">Live on the site</option><option value="hidden">Hidden or rejected</option><option value="all">All</option></select></label>'
+           '<label class="grow">Search<input id="pub-q" type="search" placeholder="Name, words…"></label></div><p class="center small" id="pub-count"></p><div id="pub-list" class="queue"></div></div>')
+    st = ('<div class="tabpanel" data-panel="settings" hidden>'
+          '<div class="qsec"><h3>Pause everything new</h3><label class="switch big"><input type="checkbox" id="set-pause"><span>Pause all new submissions</span></label>'
+          '<p class="small center">While paused, nobody can send memories, letters, messages, photos, notes, answers, recipes, sayings or sign-ups. The forms disappear and the security rules refuse new ones. Candles can still be lit.</p></div>'
+          '<div class="qsec"><h3>Sections of the home page</h3><div class="switches" id="set-sections"></div></div>'
+          '<div class="qsec"><h3>Forms &amp; features</h3><div class="switches" id="set-features"></div></div>'
+          '<div class="qsec"><h3>Whole pages</h3><p class="small center">A page that is off shows “This page is resting for now”.</p><div class="switches" id="set-pages"></div></div>'
+          '<p class="center small" id="set-msg" role="status"></p>'
+          '<div class="qsec"><h3>Email notifications</h3><p class="small center" id="notify-status"></p>'
+          '<label class="switch"><input type="checkbox" id="notify-on"><span>Email the family when something new is waiting for approval</span></label>'
+          '<label class="fbform">Send to (one email per line)<textarea id="notify-to" rows="3" maxlength="1000"></textarea></label>'
+          '<p class="cta"><button class="gbtn" type="button" id="notify-save">Save notification settings</button></p><p class="center small" id="notify-msg"></p></div></div>')
+    ai = ('<div class="tabpanel" data-panel="ai" hidden>'
+          '<div class="ai-banner" id="ai-banner">Tata AI is <b>OFF</b>. Nothing is connected to any AI or voice service.</div>'
+          '<div class="qsec"><h3>Voice library</h3><p class="small center">Private recordings of your Tata for a future voice. Only you two can see or hear these, never the public. Tag each one so we know how much clean speech we have.</p>'
+          '<div class="vtotals" id="v-totals"></div>'
+          '<details class="formbox"><summary class="gbtn">Add a recording</summary><form id="vlib-form" class="fbform" novalidate>'
+          '<label>Title<input name="title" maxlength="200" placeholder="Voicemail from Tata, 2021"></label>'
+          '<div class="recorder"><div class="rec-buttons"><button type="button" class="gbtn ghost" data-vrec="audio">🎙 Record audio</button><button type="button" class="gbtn ghost" data-vrec="video">🎥 Record video</button></div>'
+          '<video class="rec-live" playsinline muted hidden></video><p class="rec-status small" aria-live="polite"></p><button type="button" class="gbtn rec-stop" hidden>■ Stop</button><div class="rec-preview"></div></div>'
+          '<label>…or choose files (voice notes, videos)<input type="file" name="files" multiple accept="audio/*,video/*"></label>'
+          '<p class="small">Up to 500 MB each. Playing an old voicemail out loud? Hold the phone close to the microphone in a quiet room.</p>'
+          '<button class="gbtn" type="submit">Add to the voice library</button><p class="form-msg"></p></form></details>'
+          '<div class="filters"><label>Show<select id="v-filter"><option value="">All</option><option value="unreviewed">Not tagged yet</option><option value="yes">Tata speaking</option><option value="family">From family</option></select></label></div>'
+          '<div id="v-list" class="queue"></div></div>'
+          '<div class="qsec"><h3>Guardrails &amp; persona</h3><form id="ai-form" class="fbform" novalidate>'
+          '<fieldset><legend>Before it can ever be turned on</legend><p class="small">All four must be complete. Until then the switch below stays locked (the security rules enforce this too).</p><div id="ai-checklist"></div></fieldset>'
+          '<label class="switch big"><input type="checkbox" name="enabled" id="ai-enabled" disabled><span>Tata AI on</span></label><p class="small" id="ai-lock"></p>'
+          '<label>Who may talk with it (one email per line)<textarea name="allowedUsers" rows="2" maxlength="1000"></textarea></label>'
+          '<label>Longest conversation (minutes)<input name="sessionMinutes" type="number" min="5" max="120" step="5"></label>'
+          '<label>Persona instructions<textarea name="persona" rows="12" maxlength="20000"></textarea></label>'
+          '<label>Hard rules (one per line; these always win)<textarea name="hardRules" rows="10" maxlength="10000"></textarea></label>'
+          '<fieldset><legend>What it may know (approved family content only)</legend><div id="ai-sources" class="switches"></div></fieldset>'
+          '<button class="gbtn" type="submit">Save guardrails</button><p class="form-msg"></p></form></div></div>')
+    tools = ('<div class="tabpanel" data-panel="tools" hidden>'
+             '<div class="qsec"><h3>Grow-up milestones</h3><p class="small center">When James reaches one of these moments, mark it here. Every approved letter waiting for it opens for her. “Whenever you miss me” letters open as soon as you approve them.</p><div id="q-milestones" class="queue"></div></div>'
+             '<div class="qsec"><h3>Ask about Tata: questions</h3><form id="q-form" class="fbform inline"><label>New question<input name="text" maxlength="200" placeholder="What was his favorite food?"></label><button class="gbtn" type="submit">Post question</button></form><div id="q-questions" class="queue"></div></div>'
+             '<div class="qsec"><h3>Tata\'s voice: add a clip directly</h3><p class="small center">Upload a recording of Jim talking, laughing or singing. It goes straight into the Tata\'s Voice section. You can also mark any approved message or video with “Mark as Tata\'s voice”.</p>'
+             '<form id="voice-form" class="fbform inline"><label>Who shared it<input name="name" maxlength="80" value="James\'s family"></label><label>Caption<input name="caption" maxlength="300" placeholder="Tata singing Sugar, Sugar"></label><label>Clip<input type="file" name="clip" accept="audio/*,video/*"></label><button class="gbtn" type="submit">Add to Tata\'s Voice</button><p class="form-msg"></p></form></div>'
+             '<div class="qsec"><h3>Reminder sign-ups</h3><p class="small center">Private list of people who asked for a reminder before Tata\'s birthday and remembrance day. Nothing is emailed from the site.</p><p class="cta"><button class="gbtn ghost" id="csv-btn" type="button">Download CSV</button></p><div id="q-subscribers" class="queue"></div></div>'
+             '<div class="qsec"><h3>Keepsake book</h3><p class="small center">A printable book of this year\'s memories, answers, recipes, sayings, opened letters and photos.</p><p class="cta"><button class="gbtn" id="keepsake-btn" type="button">Download the latest keepsake (PDF)</button></p><p class="center small" id="keepsake-msg"></p></div></div>')
+    return ('<section class="admin"><h2>Family Dashboard</h2><p class="center" id="who">Loading…</p><p class="cta">'
+            '<button class="gbtn" id="signin" hidden>Sign in with Google</button><button class="gbtn ghost" id="signout" hidden>Sign out</button></p>'
+            '<div id="queue" hidden>' + t + ap + pub + st + ai + tools + '<div id="admin-extra"></div></div></section>')
 
 def main():
     for d in ('full','thumb','video'): os.makedirs(f'{M}/{d}', exist_ok=True)
@@ -142,9 +210,9 @@ def main():
     def navbar(prefix):
         main_l = [(s['id'], s['nav']) for s in secs if s.get('nav') and not s.get('more')]
         more_l = [(s['id'], s['nav']) for s in secs if s.get('nav') and s.get('more')]
-        a = ''.join(f'<a href="{prefix}#{i}">{e(t)}</a>' for i, t in main_l)
-        a += '<a href="timeline.html">Timeline</a><a href="map.html">Map</a>'
-        a += '<details class="more"><summary>More</summary><div>' + ''.join(f'<a href="{prefix}#{i}">{e(t)}</a>' for i, t in more_l) + '<a href="kitchen.html">Cookbook &amp; Sayings</a></div></details>'
+        a = ''.join(f'<a data-tg="{i}" href="{prefix}#{i}">{e(t)}</a>' for i, t in main_l)
+        a += '<a data-tg="timeline" href="timeline.html">Timeline</a><a data-tg="map" href="map.html">Map</a>'
+        a += '<details class="more"><summary>More</summary><div>' + ''.join(f'<a data-tg="{i}" href="{prefix}#{i}">{e(t)}</a>' for i, t in more_l) + '<a data-tg="kitchen" href="kitchen.html">Cookbook &amp; Sayings</a></div></details>'
         return f'<nav><a class="home" href="{prefix or "#top"}">Home</a>{a}</nav>'
 
     def b_potd():
@@ -169,7 +237,7 @@ def main():
         mem = json.load(open(os.path.join(ROOT, 'content/memories.json'))).get('memories', [])
         prompts = ["My favorite Jim story", "What I'd want James to know about her Tata", "The funniest thing he ever did", "An adventure we shared"]
         h = '<p class="center">Did you know Jim? Share a memory for James using one of these prompts:</p><div class="prompts">' + ''.join(f'<span>{e(p)}</span>' for p in prompts) + '</div>'
-        h += '<details class="formbox"><summary class="gbtn">Share a memory</summary>' + memory_form(prompts) + '</details>'
+        h += '<details class="formbox" data-tg="memory-form submit"><summary class="gbtn">Share a memory</summary>' + memory_form(prompts) + '</details>'
         h += '<div class="memcards" id="live-memories">' + ''.join(f'<blockquote class="memcard"><div class="eyebrow">{e(m.get("prompt",""))}</div><p>{e(m["text"])}</p><cite>{e(m.get("name",""))}</cite></blockquote>' for m in mem) + '</div>'
         if not mem: h += '<p class="placeholder" id="memories-empty">[Approved memories from family and friends will appear here]</p>'
         return h
@@ -185,7 +253,7 @@ def main():
                 d = datetime.date.fromisoformat(l['unlock']).strftime('%B %-d, %Y')
                 h += f'<article class="letter sealed"><div class="seal">✉</div><div class="eyebrow">Sealed</div><h3>{e(l.get("label") or "Opens on " + d)}</h3><p>Opens {d}</p><cite>From {frm}</cite></article>'
         h += '</div>' + ('' if L else '<p class="placeholder">[No letters yet]</p>')
-        return h + '<details class="formbox"><summary class="gbtn">Write a letter to James</summary>' + letter_form() + '</details>'
+        return h + '<details class="formbox" data-tg="letter-form submit"><summary class="gbtn">Write a letter to James</summary>' + letter_form() + '</details>'
     def b_playlist():
         u = CFG.get('playlist_embed_url')
         note = CFG.get('playlist_note')
@@ -196,7 +264,7 @@ def main():
         if not CFG.get('firebase'): return ''
         return ('<p class="center prose">Recorded messages for James from the people who loved her Tata. Press play to hear them.</p>'
                 '<div id="live-messages" class="messages"></div><p class="placeholder" id="messages-empty">[Voice and video messages will appear here]</p>'
-                '<details class="formbox"><summary class="gbtn">Record a message for James</summary>'
+                '<details class="formbox" data-tg="message-form submit"><summary class="gbtn">Record a message for James</summary>'
                 '<form id="message-form" class="fbform" novalidate>' + HP +
                 '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
                 '<label>How you knew Tata (optional)<input name="relationship" maxlength="80"></label>'
@@ -218,7 +286,7 @@ def main():
                 '<button type="submit" class="gbtn candle-btn">🕯 Light a candle</button><p class="form-msg" role="status" aria-live="polite"></p>'
                 '<p class="small">Every candle is counted right away. Notes appear after James\'s family has read them.</p></form>'
                 '<div class="candle-notes" id="candle-notes"></div></div>'
-                '<div class="reminder"><h3>A little reminder</h3><p class="small">Would you like a gentle note before Jim\'s birthday and the day we remember him each year? Leave your name and email and we\'ll send a reminder to visit, light a candle or share a memory. Your email stays private with the family.</p>'
+                '<div class="reminder" data-tg="reminders submit"><h3>A little reminder</h3><p class="small">Would you like a gentle note before Jim\'s birthday and the day we remember him each year? Leave your name and email and we\'ll send a reminder to visit, light a candle or share a memory. Your email stays private with the family.</p>'
                 '<form id="reminder-form" class="fbform inline" novalidate>' + HP +
                 '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
                 '<label>Email<input type="email" name="email" required maxlength="200" autocomplete="email"></label>'
@@ -228,7 +296,13 @@ def main():
         return ('<p class="center prose">Your Tata talking, laughing and singing, saved by the people who loved him.</p>'
                 '<div id="voice-clips" class="messages"></div>'
                 '<div class="soon" id="voice-empty"><span aria-hidden="true">♪</span><p>Do you have a clip of Jim talking, laughing or singing?</p>'
-                '<p class="placeholder">Especially “Sugar, Sugar”. Please share it with James: <a href="#messages">record or upload a message</a> or <a href="#photos">add a video</a>, and tell us it\'s Tata\'s voice.</p></div>')
+                '<p class="placeholder">Especially “Sugar, Sugar”. Please share it with James: <a href="#messages">record or upload a message</a> or <a href="#photos">add a video</a>, and tell us it\'s Tata\'s voice.</p></div>'
+                '<details class="formbox" data-tg="voice-share submit"><summary class="gbtn">Share a recording of Tata\'s voice</summary><form id="voice-share-form" class="fbform" novalidate>' + HP +
+                '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
+                '<label>What is in the clip? (optional)<input name="caption" maxlength="300" placeholder="Tata singing Sugar, Sugar at the lake, 2019"></label>'
+                '<label>Voice note or video<input type="file" name="clip" required accept="audio/*,video/*"></label>'
+                '<p class="small">Up to 100 MB. James\'s family listens to every clip first. With their OK it is added to Tata\'s Voice here, and it is kept safely with the family\'s private recordings of him.</p>'
+                '<button type="submit" class="gbtn">Share the recording</button><p class="form-msg" role="status" aria-live="polite"></p></form></details>')
     def b_ask():
         if not CFG.get('firebase'): return ''
         return ('<p class="center prose">Questions James might ask about her Tata. If you know an answer, share it. Answers appear after the family has read them.</p>'
@@ -237,7 +311,7 @@ def main():
     def sec(s):
         inner = B[s['builtin']]() if s.get('builtin') else open(os.path.join(ROOT, s['file'])).read()
         h2 = '' if s.get('builtin') == 'potd' else f'<h2>{e(s["title"])}</h2>'
-        return f'<section id="{s["id"]}">{h2}\n{inner}</section>\n'
+        return f'<section id="{s["id"]}" data-tg="{s["id"]}">{h2}\n{inner}</section>\n'
 
     hero = (f'<header class="hero" id="top"><div id="special" class="special" hidden></div><img src="media/full/{feat}.webp" alt="{e(CFG["full_name"])}">'
             f'<div class="eyebrow">{e(CFG.get("eyebrow",""))}</div><h1>{e(CFG["title"])}</h1><div class="subname">{e(CFG["full_name"])}</div><div class="dates">{e(CFG["dates"])}</div>'
@@ -250,7 +324,7 @@ def main():
     if CFG.get('firebase'):
         k = ('<section class="kitchen-intro"><h2>Tata\'s Cookbook &amp; Sayings</h2><p class="center prose">The dishes he loved to make and eat, and the things he always used to say. Shared by family and friends, for James.</p></section>'
              '<section id="cookbook"><h2>The Cookbook</h2><div id="recipe-list" class="recipes"><p class="placeholder" id="recipes-empty">[Recipes will appear here]</p></div>'
-             '<details class="formbox"><summary class="gbtn">Share a recipe</summary><form id="recipe-form" class="fbform" novalidate>' + HP +
+             '<details class="formbox" data-tg="recipe-form submit"><summary class="gbtn">Share a recipe</summary><form id="recipe-form" class="fbform" novalidate>' + HP +
              '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
              '<label>Recipe name<input name="title" required maxlength="120" placeholder="Tata\'s Saturday pancakes"></label>'
              '<label>Ingredients (one per line)<textarea name="ingredients" required maxlength="5000" rows="6"></textarea></label>'
@@ -259,13 +333,13 @@ def main():
              + ('<label>A photo (optional)<input type="file" name="photo" accept="image/*"></label>' if CFG.get('uploads_enabled') else '') +
              '<button type="submit" class="gbtn">Send recipe</button><p class="form-msg" role="status" aria-live="polite"></p></form></details></section>'
              '<section id="sayings"><h2>Things Tata Used to Say</h2><div id="saying-list" class="sayings"><p class="placeholder" id="sayings-empty">[Sayings, jokes and nicknames will appear here]</p></div>'
-             '<details class="formbox"><summary class="gbtn">Share a saying, joke or nickname</summary><form id="saying-form" class="fbform" novalidate>' + HP +
+             '<details class="formbox" data-tg="saying-form submit"><summary class="gbtn">Share a saying, joke or nickname</summary><form id="saying-form" class="fbform" novalidate>' + HP +
              '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
              '<label>What is it?<select name="kind"><option value="saying">Something he always said</option><option value="joke">A joke he told</option><option value="nickname">A nickname</option></select></label>'
              '<label>In his words<textarea name="text" required maxlength="500" rows="3"></textarea></label>'
              '<label>When did he say it? (optional)<input name="context" maxlength="500"></label>'
              '<button type="submit" class="gbtn">Send</button><p class="form-msg" role="status" aria-live="polite"></p></form></details></section>')
-        page('kitchen.html', "Tata's Cookbook & Sayings · " + CFG['title'], navbar('index.html'), k, extra_js=fb_js('fb.js'))
+        page('kitchen.html', "Tata's Cookbook & Sayings · " + CFG['title'], navbar('index.html'), k, extra_js=fb_js('fb.js'), tg_page='kitchen')
 
     T = json.load(open(os.path.join(ROOT, 'timeline.json')))
     groups = {}
@@ -284,7 +358,7 @@ def main():
         if groups.get(k): tl += f'<p class="small">{len(groups[k])} photo{"s" if len(groups[k]) > 1 else ""}</p>' + thumbs(groups[k])
         tl += '</div>'
     tl += '</div>'
-    page('timeline.html', 'Full Throttle Timeline · ' + CFG['title'], navbar('index.html'), tl)
+    page('timeline.html', 'Full Throttle Timeline · ' + CFG['title'], navbar('index.html'), tl, tg_page='timeline')
 
     regs = CFG.get('map_regions', [])
     byreg = {r['id']: [s for s in stems if info.get(s, (None, None))[1] == r['id']] for r in regs}
@@ -296,20 +370,11 @@ def main():
         mp += (thumbs(ph[:24]) if ph else '<p class="placeholder">[Family can add photos from here]</p>') + '</section>'
     lh = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">'
     lj = f'<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script><script>window.PINS={json.dumps(pins)};</script><script src="assets/map.js"></script>'
-    page('map.html', "Tata's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj)
+    page('map.html', "Tata's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj, tg_page='map')
     write_rules()
     if CFG.get('firebase'):
-        adm = ('<section class="admin"><h2>Approvals</h2><p class="center" id="who">Loading…</p><p class="cta">'
-               '<button class="gbtn" id="signin" hidden>Sign in with Google</button><button class="gbtn ghost" id="signout" hidden>Sign out</button></p>'
-               '<div id="queue" hidden><p class="center" id="counts"></p><div id="queues"></div>'
-               '<div class="qsec"><h3>Grow-up milestones</h3><p class="small center">When James reaches one of these moments, mark it here. Every approved letter waiting for it opens for her. “Whenever you miss me” letters open as soon as you approve them.</p><div id="q-milestones" class="queue"></div></div>'
-               '<div class="qsec"><h3>Ask about Tata: questions</h3><form id="q-form" class="fbform inline"><label>New question<input name="text" maxlength="200" placeholder="What was his favorite food?"></label><button class="gbtn" type="submit">Post question</button></form><div id="q-questions" class="queue"></div></div>'
-               '<div class="qsec"><h3>Tata\'s voice: add a clip directly</h3><p class="small center">Upload a recording of Jim talking, laughing or singing. It goes straight into the Tata\'s Voice section. You can also mark any approved message or video above with “Mark as Tata\'s voice”.</p>'
-               '<form id="voice-form" class="fbform inline"><label>Who shared it<input name="name" maxlength="80" value="James\'s family"></label><label>Caption<input name="caption" maxlength="300" placeholder="Tata singing Sugar, Sugar"></label><label>Clip<input type="file" name="clip" accept="audio/*,video/*"></label><button class="gbtn" type="submit">Add to Tata\'s Voice</button><p class="form-msg"></p></form></div>'
-               '<div class="qsec"><h3>Reminder sign-ups</h3><p class="small center">Private list of people who asked for a reminder before Tata\'s birthday and remembrance day. Nothing is emailed from the site.</p><p class="cta"><button class="gbtn ghost" id="csv-btn" type="button">Download CSV</button></p><div id="q-subscribers" class="queue"></div></div>'
-               '<div class="qsec"><h3>Keepsake book</h3><p class="small center">A printable book of this year\'s memories, answers, recipes, sayings, opened letters and photos.</p><p class="cta"><button class="gbtn" id="keepsake-btn" type="button">Download the latest keepsake (PDF)</button></p><p class="center small" id="keepsake-msg"></p></div>'
-               '<div id="admin-extra"></div></div></section>')
-        page('admin.html', 'Approvals · ' + CFG['title'], navbar('index.html'), adm, extra_js=fb_js('admin.js'))
+        adm = admin_html()
+        page('admin.html', 'Family Dashboard · ' + CFG['title'], navbar('index.html'), adm, extra_js=fb_js('admin.js').replace('window.FB=', 'window.TOGGLES=' + json.dumps(toggles()) + ';window.FB=', 1))
     print(f'Built: {len(stems)} photos, {len(vstems)} videos; timeline years={len(years)} undated={len(groups.get("undated",[]))}; map=' + ', '.join(f'{k}:{len(v)}' for k, v in byreg.items()))
 
 if __name__ == '__main__': main()

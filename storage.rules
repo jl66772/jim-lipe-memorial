@@ -14,32 +14,44 @@ service firebase.storage {
         (request.resource.contentType.matches('image/.*') && request.resource.size <= 25 * 1024 * 1024) ||
         (request.resource.contentType.matches('video/.*') && request.resource.size <= 200 * 1024 * 1024));
     }
+    // Family Dashboard "pause all new submissions" (Firestore settings/site) also stops public file uploads.
+    function settingsPath() { return /databases/(default)/documents/settings/site; }
+    function accepting(keys) {
+      return !firestore.exists(settingsPath()) || (firestore.get(settingsPath()).data.get('pauseSubmissions', false) != true
+        && !firestore.get(settingsPath()).data.get('off', {}).keys().hasAny(keys));
+    }
     function docStatus(coll, id) {
       return firestore.get(/databases/(default)/documents/$(coll)/$(id)).data.status;
     }
     match /uploads/{id}/{file} {
-      allow create: if okFile();
+      allow create: if okFile() && accepting(['photos', 'uploads']);
       allow get: if isApprover() || docStatus('uploads', id) == 'approved';
       allow delete: if isApprover();
     }
     match /memories/{id}/{file} {
-      allow create: if okFile() && request.resource.contentType.matches('image/.*');
+      allow create: if okFile() && request.resource.contentType.matches('image/.*') && accepting(['memories', 'memory-form']);
       allow get: if isApprover() || docStatus('memories', id) == 'approved';
       allow delete: if isApprover();
     }
     match /messages/{id}/{file} {
-      allow create: if resource == null && request.resource.contentType.matches('(audio|video)/.*') && request.resource.size <= 100 * 1024 * 1024;
+      allow create: if resource == null && request.resource.contentType.matches('(audio|video)/.*') && request.resource.size <= 100 * 1024 * 1024
+        && (isApprover() || accepting([]));
       allow get: if isApprover() || docStatus('messages', id) == 'approved';
       allow delete: if isApprover();
     }
     match /recipes/{id}/{file} {
-      allow create: if okFile() && request.resource.contentType.matches('image/.*');
+      allow create: if okFile() && request.resource.contentType.matches('image/.*') && accepting(['kitchen', 'recipe-form']);
       allow get: if isApprover() || docStatus('recipes', id) == 'approved';
       allow delete: if isApprover();
     }
     // Yearly keepsake PDFs: written by keepsake.py with the owner's credentials; only approvers can download.
     match /keepsake/{file} {
       allow get: if isApprover();
+    }
+    // PRIVATE voice library (Tata AI preparation): approvers only. Seeded audio is written with the owner's credentials.
+    match /voiceLibrary/{id}/{file} {
+      allow get, delete: if isApprover();
+      allow create: if isApprover() && resource == null && request.resource.contentType.matches('(audio|video)/.*') && request.resource.size <= 500 * 1024 * 1024;
     }
     match /{all=**} { allow read, write: if false; }
   }

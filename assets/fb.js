@@ -227,14 +227,19 @@ async function showCandles() {
 const cf = $('candle-form');
 if (cf) cf.addEventListener('submit', async ev => {
   ev.preventDefault();
-  const f = new FormData(cf), note = (f.get('note') || '').trim(), name = (f.get('name') || '').trim();
+  const f = new FormData(cf), name = (f.get('name') || '').trim();
+  let note = (f.get('note') || '').trim();
   if (trap(cf)) { cf.reset(); return msg(cf, 'Your candle is lit.', true); }
   busy(cf, true);
   try {
     const b = writeBatch(db);
     b.update(doc(db, 'stats', 'candles'), { count: increment(1) });
     if (note) { const d = { note: note.slice(0, 140), status: 'pending', createdAt: serverTimestamp() }; if (name) d.name = name.slice(0, 60); b.set(doc(collection(db, 'candles')), d); }
-    await b.commit();
+    try { await b.commit(); }
+    catch (e) {   // notes can be paused by the family; the candle itself still counts
+      if (!note) throw e;
+      const b2 = writeBatch(db); b2.update(doc(db, 'stats', 'candles'), { count: increment(1) }); await b2.commit(); note = '';
+    }
     candles++; setCount(candles); const wall = $('candle-wall'); wall.querySelector('.cempty')?.remove();
     if (candles <= CANDLE_WALL_MAX) wall.appendChild(flame(candles, true));
     cf.reset(); msg(cf, note ? 'Your candle is lit. Your note will appear once the family has read it.' : 'Your candle is lit. Thank you.', true);
@@ -280,7 +285,8 @@ async function showUploads() {
 }
 async function showMessages() {
   const box = $('live-messages'); if (!box) return;
-  const rows = (await approved('messages')).docs.map(d => ({ id: d.id, ...d.data() })).sort(byDate);
+  // Clips of Tata himself live in Tata's Voice, not here
+  const rows = (await approved('messages')).docs.map(d => ({ id: d.id, ...d.data() })).filter(r => !r.tataVoice && !r.voiceShare).sort(byDate);
   if (!rows.length) return;
   $('messages-empty')?.remove();
   for (const r of rows) {
@@ -329,7 +335,7 @@ async function showLetters() {
 // ---------- Ask about Tata ----------
 async function showAsk() {
   const box = $('ask-list'); if (!box) return;
-  const qs = (await getDocs(collection(db, 'questions'))).docs.map(d => ({ id: d.id, ...d.data() }))
+  const qs = (await getDocs(query(collection(db, 'questions'), where('hidden', '==', false)))).docs.map(d => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || byDate(a, b));
   const ans = (await approved('answers')).docs.map(d => d.data()).sort(byDate);
   if (!qs.length) { box.innerHTML = '<p class="placeholder">[Questions from James\'s family will appear here]</p>'; return; }
@@ -337,7 +343,7 @@ async function showAsk() {
     const mine = ans.filter(a => a.questionId === q.id);
     return '<article class="askq" data-q="' + esc(q.id) + '"><h3>' + esc(q.text) + '</h3>' +
       (mine.length ? mine.map(a => '<blockquote class="answer"><p>' + esc(a.text).replace(/\n/g, '<br>') + '</p><cite>' + esc(a.name) + (a.relationship ? ', ' + esc(a.relationship) : '') + '</cite></blockquote>').join('') : '<p class="small muted">No answers yet. Do you know?</p>') +
-      '<details class="ansbox"><summary>Answer this</summary><form class="fbform answer-form" novalidate>' + '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<details class="ansbox" data-tg="answer-form submit"><summary>Answer this</summary><form class="fbform answer-form" novalidate>' + '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>' +
       '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label><label>How you knew Tata (optional)<input name="relationship" maxlength="80"></label>' +
       '<label>Your answer<textarea name="text" required maxlength="2000" rows="4"></textarea></label><button type="submit" class="gbtn">Send answer</button><p class="form-msg" role="status" aria-live="polite"></p></form></details></article>';
   }).join('');
@@ -374,6 +380,29 @@ async function showVoice() {
     } catch (e) { console.warn(e); }
   }
 }
+
+// Family share a recording of Tata: a pending message (voiceShare) + a private voice-library candidate with the same id, written together.
+const vsf = $('voice-share-form');
+if (vsf) vsf.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = new FormData(vsf), name = (f.get('name') || '').trim(), caption = (f.get('caption') || '').trim(), file = f.get('clip');
+  if (trap(vsf)) { vsf.reset(); return msg(vsf, 'Thank you! Your recording was sent.', true); }
+  if (!name || !file || !file.size) return msg(vsf, 'Please add your name and choose a recording.', false);
+  if (!/^(audio|video)\//.test(file.type)) return msg(vsf, 'Please choose an audio or video file.', false);
+  if (file.size > MSG_MAX) return msg(vsf, 'That file is too big (up to 100 MB).', false);
+  busy(vsf, true);
+  try {
+    const ref = doc(collection(db, 'messages')), path = 'messages/' + ref.id + '/' + safeName(file.name);
+    await put(path, file, p => msg(vsf, 'Sending… ' + Math.round(p * 100) + '%', true));
+    const m = { name: name.slice(0, 80), kind: /^video/.test(file.type) ? 'video' : 'audio', path, contentType: file.type.slice(0, 100), size: file.size, voiceShare: true, status: 'pending', createdAt: serverTimestamp() };
+    if (caption) m.caption = caption.slice(0, 300);
+    const v = { source: 'family', messageId: ref.id, name: m.name, path, contentType: m.contentType, size: file.size, status: 'pending', speaker: 'unreviewed', quality: 'unreviewed', singing: false, createdAt: serverTimestamp() };
+    if (caption) v.caption = m.caption;
+    const b = writeBatch(db); b.set(ref, m); b.set(doc(db, 'voiceLibrary', ref.id), v); await b.commit();
+    vsf.reset(); msg(vsf, 'Thank you! James\'s family will listen to it soon.', true);
+  } catch (e) { console.error(e); msg(vsf, 'Sorry, that did not go through. Please try again.', false); }
+  busy(vsf, false);
+});
 
 // ---------- Cookbook & sayings ----------
 const rf = $('recipe-form');

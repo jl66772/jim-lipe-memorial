@@ -10,6 +10,14 @@ service cloud.firestore {
         && request.auth.token.email.lower() in approvers();
     }
 
+    // ---- Family Dashboard switches: settings/site {off: {key: true}, pauseSubmissions} (public read, approver write) ----
+    function siteSettings() { return /databases/$(database)/documents/settings/site; }
+    // New public submissions are refused while "pause all" is on, or when any of the given section/form keys is switched off.
+    function accepting(keys) {
+      return !exists(siteSettings()) || (get(siteSettings()).data.get('pauseSubmissions', false) != true
+        && !get(siteSettings()).data.get('off', {}).keys().hasAny(keys));
+    }
+
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(d, k, max) { return !(k in d) || str(d[k], 0, max); }
     function newDoc() { return request.resource.data; }
@@ -18,7 +26,7 @@ service cloud.firestore {
     function reviewOnlyPlus(extra) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'].concat(extra))
         && (!('tataVoice' in request.resource.data) || request.resource.data.tataVoice is bool)
-        && request.resource.data.status in ['approved', 'rejected', 'pending']
+        && request.resource.data.status in ['approved', 'rejected', 'pending', 'hidden']
         && (!('reviewedBy' in request.resource.data) || request.resource.data.reviewedBy == request.auth.token.email);
     }
 
@@ -30,7 +38,8 @@ service cloud.firestore {
         && optStr(newDoc(), 'relationship', 80) && optStr(newDoc(), 'prompt', 120)
         && optStr(newDoc(), 'photoPath', 300) && optStr(newDoc(), 'photoType', 60)
         && (!('photoPath' in newDoc()) || newDoc().photoPath.matches('memories/' + id + '/[^/]+'))
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && accepting(['memories', 'memory-form']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
@@ -44,7 +53,8 @@ service cloud.firestore {
         && str(newDoc().path, 1, 300) && newDoc().path.matches('uploads/' + id + '/[^/]+')
         && str(newDoc().contentType, 1, 80) && newDoc().contentType.matches('(image|video)/.*')
         && newDoc().size is int && newDoc().size > 0 && newDoc().size <= 200 * 1024 * 1024
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && accepting(['photos', 'uploads']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnlyPlus(['tataVoice']);
       allow delete: if isApprover();
@@ -73,7 +83,7 @@ service cloud.firestore {
         && newDoc().keys().hasOnly(['from', 'showFrom', 'label', 'unlockAt', 'milestone', 'milestoneLabel', 'status', 'createdAt'])
         && str(newDoc().from, 1, 80) && newDoc().showFrom is bool && optStr(newDoc(), 'label', 120)
         && newDoc().status == 'pending' && newDoc().createdAt == request.time
-        && existsAfter(lettersBody(id))
+        && existsAfter(lettersBody(id)) && accepting(['letters', 'letter-form'])
         && (dateLetter(newDoc(), id) || milestoneLetter(newDoc(), id));
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();   // unlockAt / milestone can never change
@@ -105,7 +115,7 @@ service cloud.firestore {
     // ---------- Voice & video messages for James ----------
     match /messages/{id} {
       allow create: if newDoc().keys().hasAll(['name', 'kind', 'path', 'contentType', 'size', 'status', 'createdAt'])
-        && newDoc().keys().hasOnly(['name', 'relationship', 'caption', 'kind', 'path', 'contentType', 'size', 'durationSec', 'tataVoice', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['name', 'relationship', 'caption', 'kind', 'path', 'contentType', 'size', 'durationSec', 'tataVoice', 'voiceShare', 'status', 'createdAt'])
         && str(newDoc().name, 1, 80) && optStr(newDoc(), 'relationship', 80) && optStr(newDoc(), 'caption', 300)
         && newDoc().kind in ['audio', 'video']
         && str(newDoc().path, 1, 300) && newDoc().path.matches('messages/' + id + '/[^/]+')
@@ -113,7 +123,10 @@ service cloud.firestore {
         && newDoc().size is int && newDoc().size > 0 && newDoc().size <= 100 * 1024 * 1024
         && (!('durationSec' in newDoc()) || (newDoc().durationSec is number && newDoc().durationSec >= 0 && newDoc().durationSec <= 310))
         && newDoc().createdAt == request.time
-        && ((newDoc().status == 'pending' && !('tataVoice' in newDoc()))
+        && (!('voiceShare' in newDoc()) || newDoc().voiceShare == true)
+        && ((newDoc().status == 'pending' && !('tataVoice' in newDoc())
+             && ((newDoc().get('voiceShare', false) == true && accepting(['voice', 'voice-share']))
+                 || (!('voiceShare' in newDoc()) && accepting(['messages', 'message-form']))))
             || (isApprover() && newDoc().status == 'approved' && newDoc().get('tataVoice', false) is bool));   // approvers can post directly
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnlyPlus(['tataVoice']);
@@ -124,13 +137,15 @@ service cloud.firestore {
     // Every candle bumps stats/candles.count by exactly 1. A candle with a note also writes candles/{id} (pending until approved).
     match /stats/candles {
       allow get: if true;
-      allow update: if request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1;
+      allow update: if request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1
+        && (!exists(siteSettings()) || !get(siteSettings()).data.get('off', {}).keys().hasAny(['candles']));
     }
     match /candles/{id} {
       allow create: if newDoc().keys().hasAll(['note', 'status', 'createdAt']) && newDoc().keys().hasOnly(['name', 'note', 'status', 'createdAt'])
         && str(newDoc().note, 1, 140) && optStr(newDoc(), 'name', 60)
         && newDoc().status == 'pending' && newDoc().createdAt == request.time
-        && getAfter(/databases/$(database)/documents/stats/candles).data.count == get(/databases/$(database)/documents/stats/candles).data.count + 1;
+        && getAfter(/databases/$(database)/documents/stats/candles).data.count == get(/databases/$(database)/documents/stats/candles).data.count + 1
+        && accepting(['candles']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
@@ -139,9 +154,10 @@ service cloud.firestore {
     // ---------- Ask about Tata ----------
     // Approvers post questions; anyone can answer; answers wait for approval.
     match /questions/{id} {
-      allow read: if true;
-      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['text', 'createdAt', 'createdBy', 'order'])
-        && str(request.resource.data.text, 5, 200);
+      // public sees questions that are not hidden (queries must ask for hidden == false)
+      allow read: if resource.data.hidden == false || isApprover();
+      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['text', 'createdAt', 'createdBy', 'order', 'hidden'])
+        && str(request.resource.data.text, 5, 200) && request.resource.data.hidden is bool;
       allow delete: if isApprover();
     }
     match /answers/{id} {
@@ -149,7 +165,8 @@ service cloud.firestore {
         && newDoc().keys().hasOnly(['questionId', 'name', 'relationship', 'text', 'status', 'createdAt'])
         && str(newDoc().questionId, 1, 40) && exists(/databases/$(database)/documents/questions/$(newDoc().questionId))
         && str(newDoc().name, 1, 80) && optStr(newDoc(), 'relationship', 80) && str(newDoc().text, 2, 2000)
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && accepting(['ask', 'answer-form']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
@@ -162,7 +179,8 @@ service cloud.firestore {
         && str(newDoc().name, 1, 80) && str(newDoc().title, 2, 120) && str(newDoc().ingredients, 3, 5000) && str(newDoc().steps, 5, 10000)
         && optStr(newDoc(), 'story', 3000) && optStr(newDoc(), 'photoPath', 300) && optStr(newDoc(), 'photoType', 60)
         && (!('photoPath' in newDoc()) || newDoc().photoPath.matches('recipes/' + id + '/[^/]+'))
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && accepting(['kitchen', 'recipe-form']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
@@ -171,7 +189,8 @@ service cloud.firestore {
       allow create: if newDoc().keys().hasAll(['name', 'kind', 'text', 'status', 'createdAt'])
         && newDoc().keys().hasOnly(['name', 'kind', 'text', 'context', 'status', 'createdAt'])
         && str(newDoc().name, 1, 80) && newDoc().kind in ['saying', 'joke', 'nickname'] && str(newDoc().text, 2, 500) && optStr(newDoc(), 'context', 500)
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time
+        && accepting(['kitchen', 'saying-form']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
       allow delete: if isApprover();
@@ -181,9 +200,73 @@ service cloud.firestore {
     match /subscribers/{id} {
       allow create: if newDoc().keys().hasAll(['name', 'email', 'createdAt']) && newDoc().keys().hasOnly(['name', 'email', 'createdAt'])
         && str(newDoc().name, 1, 80) && str(newDoc().email, 6, 200)
-        && newDoc().email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') && newDoc().createdAt == request.time;
+        && newDoc().email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') && newDoc().createdAt == request.time
+        && accepting(['candles', 'reminders']);
       allow read, delete: if isApprover();
       allow update: if false;
+    }
+
+    // ---------- Family Dashboard: site switches (public read so the site can hide sections; approvers write) ----------
+    match /settings/site {
+      allow get: if true;
+      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['off', 'pauseSubmissions', 'updatedAt', 'updatedBy'])
+        && request.resource.data.off is map && request.resource.data.off.size() <= 80
+        && request.resource.data.pauseSubmissions is bool;
+    }
+
+    // ---------- PRIVATE (approvers only, never public) ----------
+    // Tata AI guardrails & persona. The AI switch can only be true once every permissions-checklist item is done.
+    function done(c, k) { return c.get(k, {}).get('done', false) == true; }
+    function checklistDone(c) {
+      return done(c, 'kasiaConsent') && str(c.kasiaConsent.get('date', ''), 8, 10)
+        && done(c, 'griefCounselor') && done(c, 'ageReadiness') && done(c, 'voiceRights');
+    }
+    match /private/ai {
+      allow get: if isApprover();
+      allow create, update: if isApprover()
+        && request.resource.data.keys().hasOnly(['enabled', 'allowedUsers', 'persona', 'hardRules', 'sessionMinutes', 'sources', 'checklist', 'updatedAt', 'updatedBy'])
+        && request.resource.data.enabled is bool && request.resource.data.checklist is map
+        && (request.resource.data.enabled == false || checklistDone(request.resource.data.checklist))
+        && request.resource.data.allowedUsers is list && request.resource.data.allowedUsers.size() <= 10
+        && request.resource.data.hardRules is list && request.resource.data.hardRules.size() <= 40
+        && str(request.resource.data.persona, 0, 20000) && request.resource.data.sources is map
+        && request.resource.data.sessionMinutes is int && request.resource.data.sessionMinutes >= 5 && request.resource.data.sessionMinutes <= 120;
+    }
+    // Email-notification switch and recipients (read by the notification function with admin credentials).
+    match /private/notifications {
+      allow get: if isApprover();
+      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['enabled', 'recipients', 'updatedAt', 'updatedBy'])
+        && request.resource.data.enabled is bool && request.resource.data.recipients is list && request.resource.data.recipients.size() <= 10;
+    }
+    // Voice library: training audio / video of Jim. Approvers only, EXCEPT one narrow public path: a family "share Tata's voice"
+    // submission creates a pending candidate with the same id as its pending message (written in the same batch).
+    function vtags(d) {
+      return d.get('speaker', 'unreviewed') in ['unreviewed', 'yes', 'no', 'partly']
+        && d.get('quality', 'unreviewed') in ['unreviewed', 'clean', 'some-noise', 'noisy']
+        && d.get('singing', false) is bool && optStr(d, 'notes', 2000) && optStr(d, 'title', 200)
+        && (!('cleanSpeechSec' in d) || (d.cleanSpeechSec is number && d.cleanSpeechSec >= 0 && d.cleanSpeechSec <= 36000));
+    }
+    function msgAfter(id) { return getAfter(/databases/$(database)/documents/messages/$(id)).data; }
+    match /voiceLibrary/{id} {
+      allow read: if isApprover();
+      allow create: if (isApprover() && newDoc().source == 'approver'
+            && newDoc().keys().hasOnly(['source', 'title', 'path', 'contentType', 'size', 'durationSec', 'speaker', 'quality', 'singing', 'notes', 'cleanSpeechSec', 'status', 'createdAt', 'createdBy'])
+            && str(newDoc().path, 1, 300) && newDoc().path.matches('voiceLibrary/' + id + '/[^/]+')
+            && newDoc().contentType.matches('(audio|video)/.*') && newDoc().size is int && newDoc().size <= 500 * 1024 * 1024
+            && newDoc().createdBy == request.auth.token.email && newDoc().createdAt == request.time && vtags(newDoc()))
+        || (newDoc().source == 'family'
+            && newDoc().keys().hasAll(['source', 'messageId', 'name', 'path', 'contentType', 'size', 'status', 'speaker', 'quality', 'singing', 'createdAt'])
+            && newDoc().keys().hasOnly(['source', 'messageId', 'name', 'caption', 'path', 'contentType', 'size', 'status', 'speaker', 'quality', 'singing', 'createdAt'])
+            && newDoc().messageId == id && newDoc().status == 'pending' && newDoc().speaker == 'unreviewed'
+            && newDoc().quality == 'unreviewed' && newDoc().singing == false
+            && str(newDoc().name, 1, 80) && optStr(newDoc(), 'caption', 300) && newDoc().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/messages/$(id)) && msgAfter(id).get('voiceShare', false) == true
+            && msgAfter(id).path == newDoc().path && msgAfter(id).contentType == newDoc().contentType && msgAfter(id).size == newDoc().size
+            && msgAfter(id).name == newDoc().name);
+      allow update: if isApprover()
+        && newDoc().diff(resource.data).affectedKeys().hasOnly(['title', 'speaker', 'quality', 'singing', 'notes', 'cleanSpeechSec', 'status', 'reviewedBy', 'reviewedAt'])
+        && vtags(newDoc()) && newDoc().status in ['candidate', 'pending', 'reviewed'];
+      allow delete: if isApprover();
     }
 
     match /{document=**} { allow read, write: if false; }
