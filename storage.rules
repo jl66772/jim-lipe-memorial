@@ -53,6 +53,12 @@ service firebase.storage {
       allow get, delete: if isApprover();
       allow create: if isApprover() && resource == null && request.resource.contentType.matches('(audio|video)/.*') && request.resource.size <= 500 * 1024 * 1024;
     }
+    // You & Tata photos: only approvers upload; the public sees a photo only while it is published.
+    match /youAndTata/{id}/{file} {
+      allow create: if isApprover() && resource == null && request.resource.contentType.matches('image/.*') && request.resource.size <= 25 * 1024 * 1024;
+      allow get: if isApprover() || docStatus('youAndTata', id) == 'approved';
+      allow delete: if isApprover();
+    }
     match /{all=**} { allow read, write: if false; }
   }
 }

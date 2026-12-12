@@ -210,37 +210,59 @@ const preview = new URLSearchParams(location.search).get('preview');
 function flame(i, fresh) { const s = document.createElement('span'); s.className = 'cflame' + (fresh ? ' fresh' : ''); s.style.animationDelay = ((i * 37) % 23) / 10 + 's'; return s; }
 function setCount(n) { const el = $('candle-count'); if (el) el.textContent = n === 0 ? '' : n === 1 ? '1 candle lit for Tata' : n.toLocaleString() + ' candles lit for Tata'; }
 let candles = 0;
+// Calendar year in Mountain Time, the same year the security rules use.
+const mtYear = (d = new Date()) => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', year: 'numeric' }).format(d);
+const candleYear = d => d.year ?? (d.createdAt?.toDate ? mtYear(d.createdAt.toDate()) : 2026);
 async function showCandles() {
   const wall = $('candle-wall'); if (!wall) return;
   const sec = $('candle-box').closest('section'), sp = $('candle-special');
   const bday = C.tata_birthday && (md === C.tata_birthday || preview === 'birthday'), rem = C.remembrance && (md === C.remembrance || preview === 'remembrance');
   if (bday || rem) { sec.classList.add('special-day'); sp.hidden = false; sp.textContent = bday ? 'Today is your Tata\'s birthday. Light a candle for him, James.' : 'Today we remember your Tata together. Light a candle for him.'; }
-  try { const s = await getDoc(doc(db, 'stats', 'candles')); candles = s.exists() ? (s.data().count || 0) : 0; } catch (e) { candles = 0; }
+  const thisYear = mtYear();
+  try { const s = await getDoc(doc(db, 'stats', 'candles')); const d = s.exists() ? s.data() : {}; candles = (d.year ?? 2026) === thisYear ? (d.count || 0) : 0; } catch (e) { candles = 0; }
   setCount(candles);
+  const yl = $('candle-year'); if (yl) yl.textContent = 'Candles lit in ' + thisYear + ': ' + candles.toLocaleString();
   if (!candles) { const e = document.createElement('span'); e.className = 'cempty'; e.textContent = 'Be the first to light a candle for Tata.'; wall.appendChild(e); }
   for (let i = 0; i < Math.min(candles, CANDLE_WALL_MAX); i++) wall.appendChild(flame(i));
   if (candles > CANDLE_WALL_MAX) { const m = document.createElement('span'); m.className = 'cmore'; m.textContent = '+' + (candles - CANDLE_WALL_MAX).toLocaleString(); wall.appendChild(m); }
-  const rows = (await approved('candles')).docs.map(d => d.data()).sort((a, b) => byDate(b, a));
+  const rows = (await approved('candles')).docs.map(d => d.data()).filter(d => !d.blank && (d.note || d.name) && candleYear(d) === thisYear).sort((a, b) => byDate(b, a));
   const notes = $('candle-notes');
-  notes.innerHTML = rows.map(r => '<p class="cnote"><span>🕯</span> ' + esc(r.note) + (r.name ? ' <cite>— ' + esc(r.name) + '</cite>' : '') + '</p>').join('');
+  notes.innerHTML = rows.map(r => '<p class="cnote"><span>🕯</span> ' + (r.note ? esc(r.note) : '') + (r.name ? ' <cite>' + (r.note ? '— ' : '') + esc(r.name) + '</cite>' : '') + '</p>').join('');
 }
 const cf = $('candle-form');
 if (cf) cf.addEventListener('submit', async ev => {
   ev.preventDefault();
-  const f = new FormData(cf), name = (f.get('name') || '').trim();
-  let note = (f.get('note') || '').trim();
+  const f = new FormData(cf);
+  let note = (f.get('note') || '').trim(), name = (f.get('name') || '').trim();
   if (trap(cf)) { cf.reset(); return msg(cf, 'Your candle is lit.', true); }
   busy(cf, true);
   try {
-    const b = writeBatch(db);
-    b.update(doc(db, 'stats', 'candles'), { count: increment(1) });
-    if (note) { const d = { note: note.slice(0, 140), status: 'pending', createdAt: serverTimestamp() }; if (name) d.name = name.slice(0, 60); b.set(doc(collection(db, 'candles')), d); }
-    try { await b.commit(); }
+    const stat = doc(db, 'stats', 'candles');
+    let cur = {}; try { const x = await getDoc(stat); cur = x.exists() ? x.data() : {}; } catch (e) {}
+    const thisYear = mtYear(), rollover = (cur.year ?? 2026) < thisYear;
+    const blank = !note && !name;
+    const light = async (withText) => {
+      const b = writeBatch(db);
+      if (rollover) {
+        b.update(stat, { count: 1, year: thisYear });
+        b.set(doc(db, 'candleYears', String(cur.year ?? 2026)), { year: cur.year ?? 2026, count: cur.count || 0, archivedAt: serverTimestamp() });
+      } else b.update(stat, { count: increment(1) });
+      const ref = doc(collection(db, 'candles'));
+      if (withText && !blank) {
+        const d = { status: 'pending', blank: false, year: thisYear, createdAt: serverTimestamp() };
+        if (note) d.note = note.slice(0, 140);
+        if (name) d.name = name.slice(0, 60);
+        b.set(ref, d);
+      } else b.set(ref, { blank: true, year: thisYear, status: 'approved', createdAt: serverTimestamp() });
+      await b.commit();
+    };
+    try { await light(true); }
     catch (e) {   // notes can be paused by the family; the candle itself still counts
-      if (!note) throw e;
-      const b2 = writeBatch(db); b2.update(doc(db, 'stats', 'candles'), { count: increment(1) }); await b2.commit(); note = '';
+      if (blank) throw e;
+      await light(false); note = ''; name = '';
     }
-    candles++; setCount(candles); const wall = $('candle-wall'); wall.querySelector('.cempty')?.remove();
+    if (rollover) { candles = 0; const wall0 = $('candle-wall'); if (wall0) wall0.innerHTML = ''; }
+    candles++; setCount(candles); const yl2 = $('candle-year'); if (yl2) yl2.textContent = 'Candles lit in ' + mtYear() + ': ' + candles.toLocaleString(); const wall = $('candle-wall'); wall.querySelector('.cempty')?.remove();
     if (candles <= CANDLE_WALL_MAX) wall.appendChild(flame(candles, true));
     cf.reset(); msg(cf, note ? 'Your candle is lit. Your note will appear once the family has read it.' : 'Your candle is lit. Thank you.', true);
   } catch (e) { console.error(e); msg(cf, 'Sorry, the candle did not light. Please try again.', false); }
@@ -483,3 +505,23 @@ showCandles().catch(e => console.warn('candles', e));
 showAsk().catch(e => console.warn('ask', e));
 showVoice().catch(e => console.warn('voice', e));
 showKitchen().catch(e => console.warn('kitchen', e));
+
+// ---------- You & Tata photos (added by the family from the dashboard) ----------
+async function showYouAndTata() {
+  const box = $('yt-photos'); if (!box) return;
+  const rows = (await approved('youAndTata')).docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || byDate(a, b));
+  if (!rows.length) return;
+  for (const r of rows) {
+    try {
+      const u = await url(r.path), fig = document.createElement('figure'); fig.className = 'yt-photo';
+      const a = document.createElement('a'); a.className = 'lb'; a.href = u;
+      a.innerHTML = '<img src="' + esc(u) + '" loading="lazy" alt="' + esc(r.caption || 'James and her Tata together') + '">';
+      fig.appendChild(a);
+      if (r.caption) { const c = document.createElement('figcaption'); c.textContent = r.caption; fig.appendChild(c); }
+      box.appendChild(fig); window.lbAdd && window.lbAdd(a);
+    } catch (e) { console.warn(e); }
+  }
+  if (box.children.length) { box.hidden = false; $('yt-empty')?.remove(); }
+}
+showYouAndTata().catch(e => console.warn('you and tata', e));

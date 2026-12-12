@@ -89,7 +89,7 @@ async function load() {
   $('counts').textContent = total ? 'Waiting for you: ' + counts.join(', ') + '.' : 'Nothing is waiting for approval. Everything live is under “Take down”.';
   const bd = $('badge-approvals'); bd.hidden = !total; bd.textContent = total;
   drawPublished(); drawMilestones(DATA.letters); drawQuestions();
-  for (const f of [loadSubscribers, loadSettings, loadNotify, loadVoice, loadAI]) try { await f(); } catch (e) { console.warn(f.name, e); }
+  for (const f of [loadSubscribers, loadSettings, loadNotify, loadVoice, loadAI, loadYT, loadCandles]) try { await f(); } catch (e) { console.warn(f.name, e); }
   lazyMedia();
 }
 // Load photos / players only when they scroll into view (the Take down list can be long).
@@ -102,7 +102,7 @@ async function fillThumb(el) {
 }
 
 // ---------- Take down: everything live (or hidden) ----------
-const PUB_TYPES = [['memories', 'Memories'], ['uploads', 'Photos & videos'], ['messages', 'Messages'], ['voice', 'Tata\'s voice clips'], ['candles', 'Candle notes'], ['letters', 'Letter envelopes'], ['answers', 'Answers'], ['questions', 'Questions'], ['recipes', 'Recipes'], ['sayings', 'Sayings']];
+const PUB_TYPES = [['youAndTata', 'You & Tata photos'], ['memories', 'Memories'], ['uploads', 'Photos & videos'], ['messages', 'Messages'], ['voice', 'Tata\'s voice clips'], ['candles', 'Candle notes'], ['letters', 'Letter envelopes'], ['answers', 'Answers'], ['questions', 'Questions'], ['recipes', 'Recipes'], ['sayings', 'Sayings']];
 $('pub-type').insertAdjacentHTML('beforeend', PUB_TYPES.map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join(''));
 ['pub-type', 'pub-status', 'pub-q'].forEach(id => $(id).addEventListener('input', drawPublished));
 function drawPublished() {
@@ -121,6 +121,12 @@ function drawPublished() {
     if (!(stat === 'all' || (stat === 'live' ? s === 'approved' : s === 'hidden'))) return;
     if (words && !(x.text || '').toLowerCase().includes(words)) return;
     out.push({ at: x.createdAt?.toMillis?.() || 0, html: '<div class="item ' + s + '"><div class="tag">Question · ' + (x.hidden ? 'hidden' : 'live') + '</div><p>' + esc(x.text) + '</p><cite>' + esc(x.createdBy || '') + ' · ' + when(x.createdAt) + '</cite><div class="actions"><button class="ghost" data-hideq="' + x.id + '" data-on="' + (x.hidden ? '0' : '1') + '">' + (x.hidden ? 'Put back on the site' : 'Hide from the site') + '</button><button class="ghost danger" data-delq="' + x.id + '">Delete</button></div></div>' });
+  });
+  if (!type || type === 'youAndTata') YT.forEach((r, i) => {
+    if (!okStat(r)) return;
+    if (words && !(r.caption || '').toLowerCase().includes(words)) return;
+    out.push({ at: r.createdAt?.toMillis?.() || 0, html: '<div class="item ' + r.status + '"><div class="tag">You &amp; Tata photo · ' + (r.status === 'approved' ? 'live' : r.status) + '</div>' + media(r.path, r.contentType) + (r.caption ? '<p>' + esc(r.caption) + '</p>' : '') +
+      '<div class="actions">' + (r.status === 'approved' ? '<button class="ghost" data-ytstatus="' + r.id + '" data-to="hidden">Hide from the site</button>' : '<button data-ytstatus="' + r.id + '" data-to="approved">Put back on the site</button>') + '<button class="ghost danger" data-ytdel="' + r.id + '">Delete</button></div></div>' });
   });
   out.sort((a, b) => b.at - a.at);
   $('pub-count').textContent = out.length + ' item' + (out.length === 1 ? '' : 's');
@@ -173,6 +179,7 @@ document.addEventListener('click', async ev => {
     if (a === 'delete') {
       if (!confirm('Delete this for good? This cannot be undone.' + (r && r.voiceShare ? ' (The recording stays in the private voice library.)' : ''))) return;
       if (c === 'letters') { const b = writeBatch(db); b.delete(doc(db, 'letterBodies', id)); b.delete(doc(db, 'letters', id)); await b.commit(); }
+      else if (c === 'candles') { await removeCandles([r]); }
       else { if (q && q.file) await delFile(q.file(r)); await deleteDoc(doc(db, c, id)); }
     } else {
       const upd = { status: a, reviewedBy: me(), reviewedAt: serverTimestamp() };
@@ -396,4 +403,115 @@ $('ai-form').addEventListener('submit', async ev => {
   const d = { enabled: $('ai-enabled').checked && allDone(checklist), allowedUsers: users.slice(0, 10), persona: f.persona.value.slice(0, 20000),
     hardRules: f.hardRules.value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 40), sessionMinutes: Math.min(120, Math.max(5, parseInt(f.sessionMinutes.value, 10) || 20)), sources, checklist, updatedAt: serverTimestamp(), updatedBy: me() };
   try { await setDoc(doc(db, 'private', 'ai'), d); m.textContent = 'Saved.'; } catch (e) { m.textContent = 'Could not save: ' + e.message; }
+});
+
+// ---------- You & Tata photos (Family tools) ----------
+let YT = [];
+async function loadYT() {
+  YT = (await getDocs(collection(db, 'youAndTata'))).docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
+  drawYT();
+}
+function drawYT() {
+  const box = $('yt-list'); if (!box) return;
+  box.innerHTML = YT.map((r, i) => '<div class="item yt-row ' + r.status + '" data-yt="' + r.id + '"><div class="thumb" data-p="' + esc(r.path) + '" data-t="' + esc(r.contentType || '') + '"></div><div>' +
+    '<div class="tag">' + (i + 1) + ' of ' + YT.length + ' · ' + (r.status === 'approved' ? 'live' : r.status) + '</div>' +
+    '<input class="yt-cap" data-ytcap="' + r.id + '" maxlength="300" placeholder="Caption (optional)" value="' + esc(r.caption || '') + '">' +
+    '<div class="actions"><button class="ghost" data-ytmove="' + r.id + '" data-dir="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move earlier">↑ Move up</button>' +
+    '<button class="ghost" data-ytmove="' + r.id + '" data-dir="1"' + (i === YT.length - 1 ? ' disabled' : '') + ' aria-label="Move later">↓ Move down</button>' +
+    '<button class="ghost" data-ytcap-save="' + r.id + '">Save caption</button>' +
+    (r.status === 'approved' ? '<button class="ghost" data-ytstatus="' + r.id + '" data-to="hidden">Hide from the site</button>' : '<button data-ytstatus="' + r.id + '" data-to="approved">Put back on the site</button>') +
+    '<button class="ghost danger" data-ytdel="' + r.id + '">Remove</button></div></div></div>').join('') || '<p class="muted">No photos yet. Add the first ones above.</p>';
+  lazyMedia();
+}
+$('yt-form')?.addEventListener('submit', async ev => {
+  ev.preventDefault(); const f = ev.target, m = f.querySelector('.form-msg'), files = [...f.files.files];
+  if (!files.length) { m.textContent = 'Please choose at least one photo.'; return; }
+  for (const file of files) { if (!/^image\//.test(file.type)) { m.textContent = file.name + ' is not a photo.'; return; } if (file.size > 25 * 1024 * 1024) { m.textContent = file.name + ' is over 25 MB.'; return; } }
+  try {
+    const { m: sm, s } = await storage(); let n = 0, order = YT.reduce((a, r) => Math.max(a, r.order ?? 0), 0);
+    for (const file of files) {
+      const ref = doc(collection(db, 'youAndTata')), path = 'youAndTata/' + ref.id + '/' + (file.name || 'photo').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
+      m.textContent = 'Uploading ' + (n + 1) + ' of ' + files.length + '…';
+      await sm.uploadBytes(sm.ref(s, path), file, { contentType: file.type });
+      const d = { path, contentType: file.type.slice(0, 80), size: file.size, order: ++order, status: 'approved', createdAt: serverTimestamp(), createdBy: me() };
+      if (f.caption.value.trim()) d.caption = f.caption.value.trim().slice(0, 300);
+      await setDoc(ref, d); n++;
+    }
+    f.reset(); m.textContent = n + ' photo' + (n === 1 ? '' : 's') + ' added to You & Tata.'; await loadYT();
+  } catch (e) { m.textContent = 'That did not work: ' + e.message; }
+});
+async function ytRemove(id) {
+  const r = YT.find(x => x.id === id); if (!r) return;
+  await delFile(r.path); await deleteDoc(doc(db, 'youAndTata', id)); await loadYT();
+}
+document.addEventListener('click', async ev => {
+  const t = ev.target, mv = t.closest('[data-ytmove]'), cs = t.closest('[data-ytcap-save]'), st = t.closest('[data-ytstatus]'), dl = t.closest('[data-ytdel]');
+  try {
+    if (mv) {
+      const i = YT.findIndex(x => x.id === mv.dataset.ytmove), j = i + (+mv.dataset.dir);
+      if (i < 0 || j < 0 || j >= YT.length) return;
+      const arr = YT.slice(); [arr[i], arr[j]] = [arr[j], arr[i]];
+      const b = writeBatch(db); arr.forEach((r, k) => { if (r.order !== k + 1) b.update(doc(db, 'youAndTata', r.id), { order: k + 1 }); }); await b.commit();
+      await loadYT(); return;
+    }
+    if (cs) { const v = document.querySelector('[data-ytcap="' + cs.dataset.ytcapSave + '"]').value.trim().slice(0, 300); await updateDoc(doc(db, 'youAndTata', cs.dataset.ytcapSave), { caption: v, reviewedBy: me(), reviewedAt: serverTimestamp() }); await loadYT(); return; }
+    if (st) { await updateDoc(doc(db, 'youAndTata', st.dataset.ytstatus), { status: st.dataset.to, reviewedBy: me(), reviewedAt: serverTimestamp() }); await loadYT(); return; }
+    if (dl) { if (confirm('Remove this photo from You & Tata for good?')) await ytRemove(dl.dataset.ytdel); return; }
+  } catch (e) { alert('That did not work: ' + e.message); }
+});
+
+// ---------- Candles (Family tools) ----------
+let CL = [], CSTAT = {}, CYEARS = [];
+const mtYearA = (d = new Date()) => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', year: 'numeric' }).format(d);
+const cYear = d => d.year ?? (d.createdAt?.toDate ? mtYearA(d.createdAt.toDate()) : 2026);
+const isBlank = d => d.blank === true || (!d.note && !d.name);
+async function loadCandles() {
+  const s = await getDoc(doc(db, 'stats', 'candles')); CSTAT = s.exists() ? s.data() : { count: 0 };
+  CL = await rows('candles');
+  CYEARS = (await getDocs(collection(db, 'candleYears'))).docs.map(d => d.data()).sort((a, b) => b.year - a.year);
+  drawCandles();
+}
+function candleNow() { const y = mtYearA(); return { year: y, count: (CSTAT.year ?? 2026) === y ? (CSTAT.count || 0) : 0 }; }
+function drawCandles() {
+  const box = $('candle-list'); if (!box) return;
+  const { year, count } = candleNow();
+  const mine = CL.filter(c => cYear(c) === year), blank = mine.filter(isBlank), text = mine.filter(c => !isBlank(c));
+  const untracked = Math.max(0, count - mine.length);
+  $('candle-stats').innerHTML = '<div><b>' + count.toLocaleString() + '</b>candles lit in ' + year + '</div><div><b>' + (blank.length + untracked) + '</b>blank (no name or message)</div>' +
+    '<div><b>' + text.length + '</b>with a name or message</div><div><b>' + text.filter(c => c.status === 'pending').length + '</b>waiting for approval</div>' +
+    (untracked ? '<p class="small">(' + untracked + ' older blank candles were lit before blank candles were recorded one by one.)</p>' : '');
+  const f = $('candle-filter').value;
+  const list = mine.filter(c => f === 'all' || (f === 'blank' ? isBlank(c) : !isBlank(c)));
+  box.innerHTML = list.map(c => {
+    const b = isBlank(c);
+    return '<div class="item ' + c.status + '" data-candle="' + c.id + '"><div class="tag">' + (b ? 'blank candle' : c.status === 'approved' ? 'live' : c.status) + '</div>' +
+      (b ? '<p>🕯 A candle lit without a name or message</p>' : '<p>🕯 ' + esc(c.note || '') + (c.name ? ' <cite>— ' + esc(c.name) + '</cite>' : '') + '</p>') + '<cite>' + when(c.createdAt) + '</cite>' +
+      '<div class="actions">' + (b ? '' : c.status === 'approved' ? '<button class="ghost" data-chide="' + c.id + '">Hide from the site</button>' : '<button data-cshow="' + c.id + '">Put back on the site</button>') +
+      '<button class="ghost danger" data-cdel="' + c.id + '">' + (b ? 'Remove this candle' : 'Delete') + '</button></div></div>';
+  }).join('') || '<p class="muted">No candles here.</p>';
+  $('candle-years').innerHTML = CYEARS.map(y => '<div class="item approved"><p>Candles lit in ' + y.year + ': <b>' + (y.count || 0).toLocaleString() + '</b></p></div>').join('') || '<p class="muted">No past years yet. At the start of each new year, the year before is saved here.</p>';
+}
+$('candle-filter')?.addEventListener('change', drawCandles);
+// Remove candle docs and lower this year's counter by the same number (never below 0).
+async function removeCandles(list) {
+  const { count } = candleNow();
+  const b = writeBatch(db); list.forEach(c => b.delete(doc(db, 'candles', c.id)));
+  const n = list.filter(c => cYear(c) === mtYearA()).length;
+  if (n) b.update(doc(db, 'stats', 'candles'), { count: Math.max(0, count - n) });
+  await b.commit(); await loadCandles();
+}
+$('candle-clear-blank')?.addEventListener('click', async () => {
+  const list = CL.filter(c => cYear(c) === mtYearA() && isBlank(c));
+  if (!list.length) return alert('There are no blank candles to remove this year.');
+  if (!confirm('Remove all ' + list.length + ' blank candle' + (list.length === 1 ? '' : 's') + ' from ' + mtYearA() + '? The candle count goes down by ' + list.length + '. This cannot be undone.')) return;
+  try { await removeCandles(list); } catch (e) { alert('That did not work: ' + e.message); }
+});
+document.addEventListener('click', async ev => {
+  const t = ev.target, del = t.closest('[data-cdel]'), hide = t.closest('[data-chide]'), show = t.closest('[data-cshow]');
+  try {
+    if (del) { const c = CL.find(x => x.id === del.dataset.cdel); if (c && confirm(isBlank(c) ? 'Remove this blank candle? The candle count goes down by 1.' : 'Delete this candle and its message for good? The candle count goes down by 1.')) await removeCandles([c]); return; }
+    if (hide) { await updateDoc(doc(db, 'candles', hide.dataset.chide), { status: 'hidden', reviewedBy: me(), reviewedAt: serverTimestamp() }); await loadCandles(); return; }
+    if (show) { await updateDoc(doc(db, 'candles', show.dataset.cshow), { status: 'approved', reviewedBy: me(), reviewedAt: serverTimestamp() }); await loadCandles(); return; }
+  } catch (e) { alert('That did not work: ' + e.message); }
 });

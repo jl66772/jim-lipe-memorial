@@ -158,3 +158,22 @@ section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.cand
 .item .tag.hidden,.item.hidden{opacity:.75}
 @media (max-width:600px){.switches{grid-template-columns:1fr}.filters label,.filters .grow{flex:1 1 100%;max-width:none}}
 
+
+/* ---- Nav "More" menu on phones: floated to <body> by assets/nav.js so the sideways-scrolling nav cannot clip it ---- */
+.more-menu.floating{position:fixed;right:auto;z-index:60;background:#fff;border:1px solid #eadfce;border-radius:10px;padding:.4rem 0;min-width:12rem;max-width:calc(100vw - 16px);overflow-y:auto;box-shadow:0 10px 28px rgba(0,0,0,.16);text-align:left}
+.more-menu.floating a{display:block;padding:.7rem 1.1rem;margin:0;font:inherit;font-size:.95rem;color:var(--muted);text-decoration:none;letter-spacing:.05em;text-transform:uppercase}
+
+/* ---- You & Tata photos ---- */
+.yt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;max-width:960px;margin:0 auto}
+.yt-photo{margin:0;background:#fff;border:1px solid #eadfce;border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.05)}
+.yt-photo a{display:block}.yt-photo img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}
+.yt-photo figcaption{padding:.5rem .7rem;font-size:.9rem;color:var(--muted);font-style:italic;text-align:center}
+@media (max-width:600px){.yt-grid{grid-template-columns:repeat(2,1fr);gap:8px}.yt-photo figcaption{font-size:.8rem;padding:.4rem .5rem}}
+/* ---- Dashboard: You & Tata + Candles panels ---- */
+.yt-admin .yt-row{display:grid;grid-template-columns:110px 1fr;gap:.8rem;align-items:start}
+.yt-admin .thumb img{width:110px;height:110px;object-fit:cover;border-radius:8px}
+.yt-admin .yt-cap{width:100%;box-sizing:border-box;font:inherit;padding:.4rem .6rem;border:1px solid #d9cbb6;border-radius:8px}
+.cstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;max-width:44rem;margin:.5rem auto 1rem}
+.cstats div{background:#fff;border:1px solid #eadfce;border-radius:10px;padding:.6rem;text-align:center}
+.cstats b{display:block;font-size:1.5rem}
+@media (max-width:600px){.yt-admin .yt-row{grid-template-columns:80px 1fr}.yt-admin .thumb img{width:80px;height:80px}}

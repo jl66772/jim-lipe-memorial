@@ -74,7 +74,7 @@ def page(fname, title, nav, body, extra_head='', extra_js='', tg_page=''):
 <p class="paused-note">Sharing new things here is paused for a little while. Thank you for your patience.</p>
 <footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span> <a class="admin-link" href="admin.html" style="opacity:.6;font-size:.85em;margin-left:.75em">Family Dashboard</a></footer>
 <div id="lb"><button class="close" aria-label="Close">&times;</button><button class="prev" aria-label="Previous">&#8249;</button><img alt=""><button class="next" aria-label="Next">&#8250;</button><div class="count"></div></div>
-<script src="assets/lightbox.js"></script>{extra_js}</body></html>""")
+<script src="assets/lightbox.js"></script><script src="assets/nav.js"></script>{extra_js}</body></html>""")
 
 # Switches on the Family Dashboard (Firestore settings/site, key "off"). assets/toggles.js hides every element whose data-tg lists a turned-off key.
 FEATURE_TOGGLES = [('memory-form', 'Share-a-memory form'), ('letter-form', 'Letter form'), ('message-form', 'Record-a-message form'),
@@ -184,6 +184,14 @@ def admin_html():
           '<fieldset><legend>What it may know (approved family content only)</legend><div id="ai-sources" class="switches"></div></fieldset>'
           '<button class="gbtn" type="submit">Save guardrails</button><p class="form-msg"></p></form></div></div>')
     tools = ('<div class="tabpanel" data-panel="tools" hidden>'
+             '<div class="qsec" id="yt-panel"><h3>You &amp; Tata photos</h3><p class="small center">Photos of James and her Tata together, shown in the “You &amp; Tata” section. Add one or more photos, give them captions, change their order with the arrows, hide one for a while, or remove it.</p>'
+             '<form id="yt-form" class="fbform" novalidate><label>Photos<input type="file" name="files" multiple accept="image/*" required></label><label>Caption for these photos (optional)<input name="caption" maxlength="300" placeholder="James and Tata at the lake"></label><button class="gbtn" type="submit">Add to You &amp; Tata</button><p class="form-msg" role="status"></p></form>'
+             '<div id="yt-list" class="queue yt-admin"></div></div>'
+             '<div class="qsec" id="candles-panel"><h3>Candles</h3><div id="candle-stats" class="cstats"></div>'
+             '<p class="small center">Every candle is recorded, even one lit without a name or message. Blank candles can be removed here, one at a time or all at once. Candles with a name or message can be hidden or deleted one at a time.</p>'
+             '<p class="cta"><button class="gbtn ghost danger" type="button" id="candle-clear-blank">Remove all blank candles from this year</button></p>'
+             '<div class="filters"><label>Show<select id="candle-filter"><option value="all">All candles this year</option><option value="blank">Blank candles</option><option value="text">Candles with a name or message</option></select></label></div>'
+             '<div id="candle-list" class="queue"></div><h3 class="center" style="margin-top:1.2rem">Past years</h3><div id="candle-years" class="queue"></div></div>'
              '<div class="qsec"><h3>Grow-up milestones</h3><p class="small center">When James reaches one of these moments, mark it here. Every approved letter waiting for it opens for her. “Whenever you miss me” letters open as soon as you approve them.</p><div id="q-milestones" class="queue"></div></div>'
              '<div class="qsec"><h3>Ask about Tata: questions</h3><form id="q-form" class="fbform inline"><label>New question<input name="text" maxlength="200" placeholder="What was his favorite food?"></label><button class="gbtn" type="submit">Post question</button></form><div id="q-questions" class="queue"></div></div>'
              '<div class="qsec"><h3>Tata\'s voice: add a clip directly</h3><p class="small center">Upload a recording of Jim talking, laughing or singing. It goes straight into the Tata\'s Voice section. You can also mark any approved message or video with “Mark as Tata\'s voice”.</p>'
@@ -279,6 +287,7 @@ def main():
         if not CFG.get('firebase'): return ''
         return ('<div class="candles" id="candle-box"><p class="center candle-special" id="candle-special" hidden></p>'
                 '<p class="center candle-count" id="candle-count">&nbsp;</p>'
+                '<p class="center small candle-year" id="candle-year"></p>'
                 '<div class="candle-wall" id="candle-wall" aria-hidden="true"></div>'
                 '<form id="candle-form" class="candle-form" novalidate>' + HP +
                 '<label>A few words for Tata (optional)<input name="note" maxlength="140" placeholder="Miss you, Jim. Ride on."></label>'

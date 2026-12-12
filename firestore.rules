@@ -134,17 +134,53 @@ service cloud.firestore {
     }
 
     // ---------- Light a candle ----------
-    // Every candle bumps stats/candles.count by exactly 1. A candle with a note also writes candles/{id} (pending until approved).
+    // Every candle bumps the current year's counter by exactly 1 AND writes candles/{id}: a candle with a note or name waits
+    // for approval; a blank candle (no name, no note) is recorded as approved so the family can find and remove it later.
+    // Years are calendar years in Mountain Time (UTC-7). When the first candle of a new year is lit, the old year's counter moves
+    // into candleYears/{oldYear} and the counter starts again at 1.
+    function mtYear() { return (request.time - duration.value(7, 'h')).year(); }
+    function statYear() { return resource.data.get('year', 2026); }
+    function candleOpen() { return !exists(siteSettings()) || !get(siteSettings()).data.get('off', {}).keys().hasAny(['candles']); }
+    function sameYearBump() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+        && statYear() == mtYear() && request.resource.data.count == resource.data.count + 1;
+    }
+    function newYearBump() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count', 'year'])
+        && statYear() < mtYear() && request.resource.data.year == mtYear() && request.resource.data.count == 1
+        && existsAfter(/databases/$(database)/documents/candleYears/$(string(statYear())))
+        && getAfter(/databases/$(database)/documents/candleYears/$(string(statYear()))).data.count == resource.data.count;
+    }
     match /stats/candles {
       allow get: if true;
-      allow update: if request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == resource.data.count + 1
-        && (!exists(siteSettings()) || !get(siteSettings()).data.get('off', {}).keys().hasAny(['candles']));
+      allow update: if candleOpen() && request.resource.data.count is int && (sameYearBump() || newYearBump());
+      // approvers remove candles: the counter can only go down, never below 0
+      allow update: if isApprover() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+        && request.resource.data.count is int && request.resource.data.count >= 0 && request.resource.data.count < resource.data.count;
+    }
+    // Saved totals of past years. Written only by the first candle of a new year (same batch), never changed afterwards.
+    match /candleYears/{y} {
+      allow read: if true;
+      allow create: if !exists(/databases/$(database)/documents/candleYears/$(y))
+        && request.resource.data.keys().hasOnly(['year', 'count', 'archivedAt'])
+        && request.resource.data.year == int(y) && request.resource.data.count is int && request.resource.data.count >= 0
+        && request.resource.data.archivedAt == request.time
+        && get(/databases/$(database)/documents/stats/candles).data.get('year', 2026) == int(y)
+        && int(y) < mtYear();
+      allow update, delete: if false;
     }
     match /candles/{id} {
-      allow create: if newDoc().keys().hasAll(['note', 'status', 'createdAt']) && newDoc().keys().hasOnly(['name', 'note', 'status', 'createdAt'])
-        && str(newDoc().note, 1, 140) && optStr(newDoc(), 'name', 60)
-        && newDoc().status == 'pending' && newDoc().createdAt == request.time
-        && getAfter(/databases/$(database)/documents/stats/candles).data.count == get(/databases/$(database)/documents/stats/candles).data.count + 1
+      allow create: if newDoc().keys().hasAll(['status', 'createdAt']) && newDoc().keys().hasOnly(['name', 'note', 'blank', 'year', 'status', 'createdAt'])
+        && optStr(newDoc(), 'name', 60) && optStr(newDoc(), 'note', 140)
+        && (!('year' in newDoc()) || newDoc().year == mtYear())   // older cached pages do not send the year
+        && newDoc().createdAt == request.time
+        && ((newDoc().get('blank', false) == true && newDoc().status == 'approved'
+              && newDoc().get('name', '') == '' && newDoc().get('note', '') == '')
+            || (newDoc().get('blank', false) == false && newDoc().status == 'pending'
+              && (newDoc().get('note', '').size() >= 1 || newDoc().get('name', '').size() >= 1)))
+        && getAfter(/databases/$(database)/documents/stats/candles).data.count
+             == (get(/databases/$(database)/documents/stats/candles).data.get('year', 2026) == mtYear()
+                 ? get(/databases/$(database)/documents/stats/candles).data.count + 1 : 1)
         && accepting(['candles']);
       allow read: if resource.data.status == 'approved' || isApprover();
       allow update: if isApprover() && reviewOnly();
@@ -266,6 +302,23 @@ service cloud.firestore {
       allow update: if isApprover()
         && newDoc().diff(resource.data).affectedKeys().hasOnly(['title', 'speaker', 'quality', 'singing', 'notes', 'cleanSpeechSec', 'status', 'reviewedBy', 'reviewedAt'])
         && vtags(newDoc()) && newDoc().status in ['candidate', 'pending', 'reviewed'];
+      allow delete: if isApprover();
+    }
+
+    // ---------- You & Tata photos (added by the family from the dashboard) ----------
+    match /youAndTata/{id} {
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow create: if isApprover()
+        && newDoc().keys().hasAll(['path', 'contentType', 'size', 'order', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['path', 'contentType', 'size', 'caption', 'order', 'status', 'createdAt', 'createdBy'])
+        && str(newDoc().path, 1, 300) && newDoc().path.matches('youAndTata/' + id + '/[^/]+')
+        && str(newDoc().contentType, 1, 80) && newDoc().contentType.matches('image/.*')
+        && newDoc().size is int && newDoc().size > 0 && newDoc().size <= 25 * 1024 * 1024
+        && optStr(newDoc(), 'caption', 300) && newDoc().order is int
+        && newDoc().status in ['approved', 'hidden'] && newDoc().createdAt == request.time;
+      allow update: if isApprover()
+        && newDoc().diff(resource.data).affectedKeys().hasOnly(['caption', 'order', 'status', 'reviewedBy', 'reviewedAt'])
+        && optStr(newDoc(), 'caption', 300) && newDoc().order is int && newDoc().status in ['approved', 'hidden'];
       allow delete: if isApprover();
     }
 
