@@ -93,12 +93,12 @@ def main():
 
     def b_potd():
         return ('<div class="potd"><a id="potd-link" class="potd-img" href="#"><img id="potd-img" alt="Photo of the day"></a>'
-                '<div><div class="eyebrow">Photo of the Day</div><p>A different photo of your dad every day. Tap to see it bigger.</p></div></div>')
+                '<div><div class="eyebrow">Photo of the Day</div><p>A different photo of your Tata every day. Tap to see it bigger.</p></div></div>')
     def b_photos(): return f'<p class="placeholder" style="font-style:normal">{e(CFG.get("photos_note","{n} photos").format(n=len(stems)))}</p>' + thumbs(stems)
     def b_videos(): return '<div class="videos">' + ''.join(f'<video controls preload="none" playsinline poster="media/video/{s}.jpg" src="media/video/{s}.mp4"></video>' for s in vstems) + '</div>'
     def b_memories():
         mem = json.load(open(os.path.join(ROOT, 'content/memories.json'))).get('memories', [])
-        prompts = ["My favorite Jim story", "What I'd want James to know about her dad", "The funniest thing he ever did", "An adventure we shared"]
+        prompts = ["My favorite Jim story", "What I'd want James to know about her Tata", "The funniest thing he ever did", "An adventure we shared"]
         h = '<p class="center">Did you know Jim? Share a memory for James using one of these prompts:</p><div class="prompts">' + ''.join(f'<span>{e(p)}</span>' for p in prompts) + '</div>'
         url = CFG.get('share_memory_url')
         h += '<p class="cta">' + (f'<a href="{e(url)}" target="_blank" rel="noopener">Share a memory</a>' if url else '<a class="disabled" aria-disabled="true">Share a memory <small>[form link coming soon]</small></a>')
@@ -124,8 +124,8 @@ def main():
         u = CFG.get('playlist_embed_url')
         note = CFG.get('playlist_note')
         nh = f'<p class="center prose" style="font-style:italic;margin-bottom:1rem">♪ {e(note)}</p>' if note else ''
-        if u: return nh + f'<div class="playlist"><iframe src="{e(u)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" title="Dad&#39;s Playlist"></iframe></div>'
-        return '<div class="soon">♪<p>Playlist coming soon</p><p class="placeholder">[Songs your dad loved, to be added by family]</p></div>'
+        if u: return nh + f'<div class="playlist"><iframe src="{e(u)}" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture" title="Tata&#39;s Playlist"></iframe></div>'
+        return '<div class="soon">♪<p>Playlist coming soon</p><p class="placeholder">[Songs your Tata loved, to be added by family]</p></div>'
     B = dict(potd=b_potd, photos=b_photos, videos=b_videos, memories=b_memories, letters=b_letters, playlist=b_playlist)
     def sec(s):
         inner = B[s['builtin']]() if s.get('builtin') else open(os.path.join(ROOT, s['file'])).read()
@@ -148,7 +148,7 @@ def main():
     markers = {}
     for m in T.get('markers', []): markers.setdefault(str(m['year']), []).append(m['text'])
     years = sorted(set([k for k in groups if k != 'undated'] + list(markers)), key=int)
-    tl = '<section class="timeline-intro"><h2>Full Throttle Timeline</h2><p class="center prose">Photos of your dad arranged by the year they were taken, when the photo file records a date. Milestones come from his obituary.</p></section><div class="timeline">'
+    tl = '<section class="timeline-intro"><h2>Full Throttle Timeline</h2><p class="center prose">Photos of your Tata arranged by the year they were taken, when the photo file records a date. Milestones come from his obituary.</p></section><div class="timeline">'
     for k in years + (['undated'] if 'undated' in groups else []):
         label = 'Undated memories' if k == 'undated' else k
         era = T.get('eras', {}).get(k)
@@ -162,14 +162,14 @@ def main():
     regs = CFG.get('map_regions', [])
     byreg = {r['id']: [s for s in stems if info.get(s, (None, None))[1] == r['id']] for r in regs}
     pins = [dict(id=r['id'], name=r['name'], caption=r['caption'], lat=r['lat'], lon=r['lon'], n=len(byreg[r['id']])) for r in regs]
-    mp = '<section><h2>Dad&#39;s Adventure Map</h2><p class="center prose">Places named in your dad&#39;s story. Tap a pin to see more.</p><div id="map"></div></section>'
+    mp = '<section><h2>Tata&#39;s Adventure Map</h2><p class="center prose">Places named in your Tata&#39;s story. Tap a pin to see more.</p><div id="map"></div></section>'
     for r in regs:
         ph = byreg[r['id']]
         mp += f'<section id="r-{r["id"]}"><h3 class="center">{e(r["name"])}</h3><p class="center">{e(r["caption"])}</p>'
         mp += (thumbs(ph[:24]) if ph else '<p class="placeholder">[Family can add photos from here]</p>') + '</section>'
     lh = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">'
     lj = f'<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script><script>window.PINS={json.dumps(pins)};</script><script src="assets/map.js"></script>'
-    page('map.html', "Dad's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj)
+    page('map.html', "Tata's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj)
     print(f'Built: {len(stems)} photos, {len(vstems)} videos; timeline years={len(years)} undated={len(groups.get("undated",[]))}; map=' + ', '.join(f'{k}:{len(v)}' for k, v in byreg.items()))
 
 if __name__ == '__main__': main()

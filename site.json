@@ -1,9 +1,9 @@
 {
   "source_dir": "/workspace/kululu/Celebration_of_Life_-_Jim_Lipe_Jr.",
-  "title": "Remembering Dad",
+  "title": "Remembering Tata",
   "full_name": "James William \"Jim\" Lipe Jr.",
   "dates": "Salinas, California · Passed away September 26, 2026, at age 56",
-  "dedication": "James, this is a place to remember your dad. The people who loved him shared these photos and memories so you can come back to them any time.",
+  "dedication": "James, this is a place to remember your Tata. The people who loved him shared these photos and memories so you can come back to them any time.",
   "featured": "20261003-225651_oSliwZc4tGtBiap55nO5",
   "sections": [
     {
@@ -14,39 +14,39 @@
     },
     {
       "id": "about",
-      "title": "About Your Dad",
+      "title": "About Your Tata",
       "file": "content/about.html",
-      "nav": "About Dad"
+      "nav": "About Tata"
     },
     {
       "id": "loved",
-      "title": "Things Your Dad Loved",
+      "title": "Things Your Tata Loved",
       "file": "content/loved.html",
       "nav": null
     },
     {
       "id": "you-and-dad",
-      "title": "You & Dad",
+      "title": "You & Tata",
       "file": "content/you-and-dad.html",
       "nav": null
     },
     {
       "id": "photos",
       "builtin": "photos",
-      "title": "Photos of Your Dad",
+      "title": "Photos of Your Tata",
       "nav": "Photos"
     },
     {
       "id": "videos",
       "builtin": "videos",
-      "title": "Videos of Your Dad",
+      "title": "Videos of Your Tata",
       "nav": "Videos",
       "more": true
     },
     {
       "id": "memories",
       "builtin": "memories",
-      "title": "Ask Dad's Friends",
+      "title": "Ask Tata's Friends",
       "nav": "Memories"
     },
     {
@@ -58,7 +58,7 @@
     {
       "id": "playlist",
       "builtin": "playlist",
-      "title": "Dad's Playlist",
+      "title": "Tata's Playlist",
       "nav": "Playlist",
       "more": true
     },
@@ -71,17 +71,17 @@
     },
     {
       "id": "service",
-      "title": "Dad's Celebration of Life",
+      "title": "Tata's Celebration of Life",
       "file": "content/service.html",
       "nav": "Celebration",
       "more": true
     }
   ],
-  "page_title": "Remembering Dad – James William \"Jim\" Lipe Jr. · For James",
+  "page_title": "Remembering Tata – James William \"Jim\" Lipe Jr. · For James",
   "eyebrow": "For James",
-  "photos_title": "Photos of Your Dad",
+  "photos_title": "Photos of Your Tata",
   "photos_note": "{n} photos shared by family and friends who loved him",
-  "videos_title": "Videos of Your Dad",
+  "videos_title": "Videos of Your Tata",
   "footer": "Made with love for James",
   "footer_credit": "by Diva Creations",
   "photos_nav": "Photos",
@@ -91,16 +91,16 @@
   "kululu_upload_url": "https://app.kululu.com/i1dfym",
   "playlist_embed_url": "https://open.spotify.com/embed/playlist/1Kjly3xPS07vnqf3xAn6vz?utm_source=generator",
   "birthday": "",
-  "birthday_note": "[Editable] Happy birthday to your dad, James. Today is a good day to look through his photos and remember him.",
+  "birthday_note": "[Editable] Happy birthday to your Tata, James. Today is a good day to look through his photos and remember him.",
   "birthday_photo": "",
   "remembrance_date": "09-26",
-  "remembrance_note": "[Editable] Thinking of you today, James. Your dad is remembered and missed by so many people who loved him.",
+  "remembrance_note": "[Editable] Thinking of you today, James. Your Tata is remembered and missed by so many people who loved him.",
   "remembrance_photo": "20261003-225651_oSliwZc4tGtBiap55nO5",
   "map_regions": [
     {
       "id": "salinas",
       "name": "Salinas, California",
-      "caption": "Where your dad was born, grew up, and later made his home. It's also where the family business ran.",
+      "caption": "Where your Tata was born, grew up, and later made his home. It's also where the family business ran.",
       "lat": 36.677,
       "lon": -121.655,
       "box": [
@@ -113,7 +113,7 @@
     {
       "id": "desolation",
       "name": "Desolation Wilderness",
-      "caption": "Where your dad went on snowmobile treks.",
+      "caption": "Where your Tata went on snowmobile treks.",
       "lat": 38.9,
       "lon": -120.17,
       "box": [
@@ -126,7 +126,7 @@
     {
       "id": "tahoe",
       "name": "Lake Tahoe & Tahoma",
-      "caption": "Where your dad grew up, and later one of his homes.",
+      "caption": "Where your Tata grew up, and later one of his homes.",
       "lat": 39.07,
       "lon": -120.08,
       "box": [
@@ -139,7 +139,7 @@
     {
       "id": "alaska",
       "name": "Alaska",
-      "caption": "Where your dad went heli-skiing.",
+      "caption": "Where your Tata went heli-skiing.",
       "lat": 62.0,
       "lon": -149.0,
       "box": [
@@ -152,7 +152,7 @@
     {
       "id": "baja",
       "name": "Baja California",
-      "caption": "Where your dad rode dirt bikes.",
+      "caption": "Where your Tata rode dirt bikes.",
       "lat": 30.0,
       "lon": -115.0,
       "box": [
@@ -163,5 +163,5 @@
       ]
     }
   ],
-  "playlist_note": "Your favorite is \"Sugar, Sugar\" by The Archies. Your dad used to sing it to you."
+  "playlist_note": "Your favorite is \"Sugar, Sugar\" by The Archies. Your Tata used to sing it to you."
 }
