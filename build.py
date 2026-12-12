@@ -66,7 +66,7 @@ def page(fname, title, nav, body, extra_head='', extra_js=''):
 <title>{e(title)}</title><meta name="robots" content="noindex"><link rel="stylesheet" href="assets/style.css">{extra_head}</head><body>
 {nav}
 {body}
-<footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span></footer>
+<footer>{e(CFG.get("footer",""))}<span class="credit">{e(CFG.get("footer_credit",""))}</span> <a class="admin-link" href="admin.html" style="opacity:.6;font-size:.85em;margin-left:.75em">Family approvals</a></footer>
 <div id="lb"><button class="close" aria-label="Close">&times;</button><button class="prev" aria-label="Previous">&#8249;</button><img alt=""><button class="next" aria-label="Next">&#8250;</button><div class="count"></div></div>
 <script src="assets/lightbox.js"></script>{extra_js}</body></html>""")
 
