@@ -21,7 +21,8 @@
       "firebase/**",
       "*.rules",
       "firestore.indexes.json",
-      "README.md"
+      "README.md",
+      "tools/**"
     ],
     "headers": [
       {

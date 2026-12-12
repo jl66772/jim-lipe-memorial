@@ -324,8 +324,132 @@ async function showLetters() {
     box.appendChild(el);
   }
 }
+
+// ---------- Ask about Tata ----------
+async function showAsk() {
+  const box = $('ask-list'); if (!box) return;
+  const qs = (await getDocs(collection(db, 'questions'))).docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || byDate(a, b));
+  const ans = (await approved('answers')).docs.map(d => d.data()).sort(byDate);
+  if (!qs.length) { box.innerHTML = '<p class="placeholder">[Questions from James\'s family will appear here]</p>'; return; }
+  box.innerHTML = qs.map(q => {
+    const mine = ans.filter(a => a.questionId === q.id);
+    return '<article class="askq" data-q="' + esc(q.id) + '"><h3>' + esc(q.text) + '</h3>' +
+      (mine.length ? mine.map(a => '<blockquote class="answer"><p>' + esc(a.text).replace(/\n/g, '<br>') + '</p><cite>' + esc(a.name) + (a.relationship ? ', ' + esc(a.relationship) : '') + '</cite></blockquote>').join('') : '<p class="small muted">No answers yet. Do you know?</p>') +
+      '<details class="ansbox"><summary>Answer this</summary><form class="fbform answer-form" novalidate>' + '<div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>' +
+      '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label><label>How you knew Tata (optional)<input name="relationship" maxlength="80"></label>' +
+      '<label>Your answer<textarea name="text" required maxlength="2000" rows="4"></textarea></label><button type="submit" class="gbtn">Send answer</button><p class="form-msg" role="status" aria-live="polite"></p></form></details></article>';
+  }).join('');
+  box.querySelectorAll('.answer-form').forEach(form => form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = new FormData(form), name = (f.get('name') || '').trim(), text = (f.get('text') || '').trim(), rel = (f.get('relationship') || '').trim();
+    if (trap(form)) { form.reset(); return msg(form, 'Thank you! Your answer was sent.', true); }
+    if (!name || text.length < 2) return msg(form, 'Please add your name and your answer.', false);
+    busy(form, true);
+    try {
+      const d = { questionId: form.closest('.askq').dataset.q, name: name.slice(0, 80), text: text.slice(0, 2000), status: 'pending', createdAt: serverTimestamp() };
+      if (rel) d.relationship = rel.slice(0, 80);
+      await setDoc(doc(collection(db, 'answers')), d);
+      form.reset(); msg(form, 'Thank you! Your answer will appear here once the family has read it.', true);
+    } catch (e) { console.error(e); msg(form, 'Sorry, that did not go through. Please try again.', false); }
+    busy(form, false);
+  }));
+}
+
+// ---------- Tata's voice ----------
+async function showVoice() {
+  const box = $('voice-clips'); if (!box) return;
+  const [m, u] = await Promise.all([approved('messages'), C.uploads ? approved('uploads') : Promise.resolve({ docs: [] })]);
+  const rows = [...m.docs, ...u.docs].map(d => ({ id: d.id, ...d.data() })).filter(r => r.tataVoice && /^(audio|video)\//.test(r.contentType || '')).sort(byDate);
+  if (!rows.length) return;
+  $('voice-empty').hidden = true;
+  for (const r of rows) {
+    try {
+      const url_ = await url(r.path), el = document.createElement('figure'); el.className = 'msgcard voice';
+      const vid = /^video\//.test(r.contentType);
+      el.innerHTML = (vid ? '<video controls preload="metadata" playsinline src="' + esc(url_) + '"></video>' : '<audio controls preload="metadata" src="' + esc(url_) + '"></audio>') +
+        '<figcaption>' + esc(r.caption || 'Your Tata') + '<br><span class="small">Shared by ' + esc(r.name) + '</span></figcaption>';
+      box.appendChild(el); fixDuration(el.querySelector('audio,video'));
+    } catch (e) { console.warn(e); }
+  }
+}
+
+// ---------- Cookbook & sayings ----------
+const rf = $('recipe-form');
+if (rf) rf.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = new FormData(rf), g = k => (f.get(k) || '').trim();
+  if (trap(rf)) { rf.reset(); return msg(rf, 'Thank you! Your recipe was sent.', true); }
+  if (!g('name') || g('title').length < 2 || g('ingredients').length < 3 || g('steps').length < 5) return msg(rf, 'Please add your name, the recipe name, ingredients and steps.', false);
+  const file = C.uploads ? f.get('photo') : null, bad = checkFile(file, true);
+  if (bad) return msg(rf, bad, false);
+  busy(rf, true); msg(rf, 'Sending…', true);
+  try {
+    const ref = doc(collection(db, 'recipes'));
+    const d = { name: g('name').slice(0, 80), title: g('title').slice(0, 120), ingredients: g('ingredients').slice(0, 5000), steps: g('steps').slice(0, 10000), status: 'pending', createdAt: serverTimestamp() };
+    if (g('story')) d.story = g('story').slice(0, 3000);
+    if (file && file.size) { const path = 'recipes/' + ref.id + '/' + safeName(file.name); await put(path, file); d.photoPath = path; d.photoType = file.type; }
+    await setDoc(ref, d);
+    rf.reset(); msg(rf, 'Thank you! Your recipe will appear in the cookbook once the family has read it.', true);
+  } catch (e) { console.error(e); msg(rf, 'Sorry, that did not go through. Please try again.', false); }
+  busy(rf, false);
+});
+const sf = $('saying-form');
+if (sf) sf.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = new FormData(sf), g = k => (f.get(k) || '').trim();
+  if (trap(sf)) { sf.reset(); return msg(sf, 'Thank you! It was sent.', true); }
+  if (!g('name') || g('text').length < 2) return msg(sf, 'Please add your name and what he used to say.', false);
+  busy(sf, true);
+  try {
+    const d = { name: g('name').slice(0, 80), kind: ['saying', 'joke', 'nickname'].includes(g('kind')) ? g('kind') : 'saying', text: g('text').slice(0, 500), status: 'pending', createdAt: serverTimestamp() };
+    if (g('context')) d.context = g('context').slice(0, 500);
+    await setDoc(doc(collection(db, 'sayings')), d);
+    sf.reset(); msg(sf, 'Thank you! It will appear here once the family has read it.', true);
+  } catch (e) { console.error(e); msg(sf, 'Sorry, that did not go through. Please try again.', false); }
+  busy(sf, false);
+});
+const lines = t => esc(t).split('\n').map(x => x.trim()).filter(Boolean);
+async function showKitchen() {
+  const rbox = $('recipe-list'), sbox = $('saying-list'); if (!rbox && !sbox) return;
+  if (rbox) {
+    const rows = (await approved('recipes')).docs.map(d => ({ id: d.id, ...d.data() })).sort(byDate);
+    if (rows.length) { $('recipes-empty')?.remove(); }
+    for (const r of rows) {
+      const el = document.createElement('article'); el.className = 'recipe';
+      el.innerHTML = '<h3>' + esc(r.title) + '</h3>' + (r.story ? '<p class="story">' + esc(r.story).replace(/\n/g, '<br>') + '</p>' : '') +
+        '<div class="rcols"><div><div class="eyebrow">Ingredients</div><ul>' + lines(r.ingredients).map(x => '<li>' + x + '</li>').join('') + '</ul></div>' +
+        '<div><div class="eyebrow">Steps</div><ol>' + lines(r.steps).map(x => '<li>' + x + '</li>').join('') + '</ol></div></div><cite>Shared by ' + esc(r.name) + '</cite>';
+      rbox.appendChild(el);
+      if (r.photoPath && C.uploads) url(r.photoPath).then(u => { const i = document.createElement('img'); i.src = u; i.alt = r.title; i.loading = 'lazy'; i.className = 'rphoto'; el.insertBefore(i, el.querySelector('h3').nextSibling); }).catch(() => {});
+    }
+  }
+  if (sbox) {
+    const rows = (await approved('sayings')).docs.map(d => d.data()).sort(byDate);
+    if (rows.length) $('sayings-empty')?.remove();
+    const label = { saying: 'He always said', joke: 'His joke', nickname: 'A nickname' };
+    sbox.insertAdjacentHTML('beforeend', rows.map(r => '<blockquote class="saying ' + esc(r.kind) + '"><div class="eyebrow">' + label[r.kind] + '</div><p>“' + esc(r.text) + '”</p>' + (r.context ? '<p class="small">' + esc(r.context) + '</p>' : '') + '<cite>' + esc(r.name) + '</cite></blockquote>').join(''));
+  }
+}
+
+// ---------- Reminder sign-ups (stored privately; nothing is emailed from the site) ----------
+const remf = $('reminder-form');
+if (remf) remf.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = new FormData(remf), name = (f.get('name') || '').trim(), email = (f.get('email') || '').trim();
+  if (trap(remf)) { remf.reset(); return msg(remf, 'Thank you! You are on the list.', true); }
+  if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg(remf, 'Please add your name and a valid email.', false);
+  busy(remf, true);
+  try { await setDoc(doc(collection(db, 'subscribers')), { name: name.slice(0, 80), email: email.slice(0, 200), createdAt: serverTimestamp() }); remf.reset(); msg(remf, 'Thank you! James\'s family will send you a reminder.', true); }
+  catch (e) { console.error(e); msg(remf, 'Sorry, that did not go through. Please try again.', false); }
+  busy(remf, false);
+});
+
 showMemories().catch(e => console.warn('memories', e));
 showUploads().catch(e => console.warn('uploads', e));
 showLetters().catch(e => console.warn('letters', e));
 showMessages().catch(e => console.warn('messages', e));
 showCandles().catch(e => console.warn('candles', e));
+showAsk().catch(e => console.warn('ask', e));
+showVoice().catch(e => console.warn('voice', e));
+showKitchen().catch(e => console.warn('kitchen', e));

@@ -136,6 +136,56 @@ service cloud.firestore {
       allow delete: if isApprover();
     }
 
+    // ---------- Ask about Tata ----------
+    // Approvers post questions; anyone can answer; answers wait for approval.
+    match /questions/{id} {
+      allow read: if true;
+      allow create, update: if isApprover() && request.resource.data.keys().hasOnly(['text', 'createdAt', 'createdBy', 'order'])
+        && str(request.resource.data.text, 5, 200);
+      allow delete: if isApprover();
+    }
+    match /answers/{id} {
+      allow create: if newDoc().keys().hasAll(['questionId', 'name', 'text', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['questionId', 'name', 'relationship', 'text', 'status', 'createdAt'])
+        && str(newDoc().questionId, 1, 40) && exists(/databases/$(database)/documents/questions/$(newDoc().questionId))
+        && str(newDoc().name, 1, 80) && optStr(newDoc(), 'relationship', 80) && str(newDoc().text, 2, 2000)
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow update: if isApprover() && reviewOnly();
+      allow delete: if isApprover();
+    }
+
+    // ---------- Tata's cookbook & sayings ----------
+    match /recipes/{id} {
+      allow create: if newDoc().keys().hasAll(['name', 'title', 'ingredients', 'steps', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['name', 'title', 'ingredients', 'steps', 'story', 'photoPath', 'photoType', 'status', 'createdAt'])
+        && str(newDoc().name, 1, 80) && str(newDoc().title, 2, 120) && str(newDoc().ingredients, 3, 5000) && str(newDoc().steps, 5, 10000)
+        && optStr(newDoc(), 'story', 3000) && optStr(newDoc(), 'photoPath', 300) && optStr(newDoc(), 'photoType', 60)
+        && (!('photoPath' in newDoc()) || newDoc().photoPath.matches('recipes/' + id + '/[^/]+'))
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow update: if isApprover() && reviewOnly();
+      allow delete: if isApprover();
+    }
+    match /sayings/{id} {
+      allow create: if newDoc().keys().hasAll(['name', 'kind', 'text', 'status', 'createdAt'])
+        && newDoc().keys().hasOnly(['name', 'kind', 'text', 'context', 'status', 'createdAt'])
+        && str(newDoc().name, 1, 80) && newDoc().kind in ['saying', 'joke', 'nickname'] && str(newDoc().text, 2, 500) && optStr(newDoc(), 'context', 500)
+        && newDoc().status == 'pending' && newDoc().createdAt == request.time;
+      allow read: if resource.data.status == 'approved' || isApprover();
+      allow update: if isApprover() && reviewOnly();
+      allow delete: if isApprover();
+    }
+
+    // ---------- Anniversary reminder sign-ups (private: nobody but approvers can read; no emails are sent from here) ----------
+    match /subscribers/{id} {
+      allow create: if newDoc().keys().hasAll(['name', 'email', 'createdAt']) && newDoc().keys().hasOnly(['name', 'email', 'createdAt'])
+        && str(newDoc().name, 1, 80) && str(newDoc().email, 6, 200)
+        && newDoc().email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') && newDoc().createdAt == request.time;
+      allow read, delete: if isApprover();
+      allow update: if false;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

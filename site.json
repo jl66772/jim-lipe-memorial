@@ -51,10 +51,24 @@
       "more": true
     },
     {
+      "id": "voice",
+      "builtin": "voice",
+      "title": "Tata's Voice",
+      "nav": "Tata's Voice",
+      "more": true
+    },
+    {
       "id": "memories",
       "builtin": "memories",
       "title": "Ask Tata's Friends",
       "nav": "Memories"
+    },
+    {
+      "id": "ask",
+      "builtin": "ask",
+      "title": "Ask about Tata",
+      "nav": "Ask about Tata",
+      "more": true
     },
     {
       "id": "candles",

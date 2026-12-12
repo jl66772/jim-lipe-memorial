@@ -32,6 +32,15 @@ service firebase.storage {
       allow get: if isApprover() || docStatus('messages', id) == 'approved';
       allow delete: if isApprover();
     }
+    match /recipes/{id}/{file} {
+      allow create: if okFile() && request.resource.contentType.matches('image/.*');
+      allow get: if isApprover() || docStatus('recipes', id) == 'approved';
+      allow delete: if isApprover();
+    }
+    // Yearly keepsake PDFs: written by keepsake.py with the owner's credentials; only approvers can download.
+    match /keepsake/{file} {
+      allow get: if isApprover();
+    }
     match /{all=**} { allow read, write: if false; }
   }
 }

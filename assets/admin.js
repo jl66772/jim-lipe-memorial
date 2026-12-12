@@ -51,7 +51,7 @@ function buttons(c, r, extra) {
   b.push('<button class="ghost danger" data-a="delete">Delete</button>');
   return '<div class="actions" data-c="' + c + '" data-id="' + r.id + '">' + b.join('') + (extra ? extra(r) : '') + '</div>';
 }
-async function load() {
+let load = async function () {
   try { REACHED = new Set((await getDocs(collection(db, 'milestones'))).docs.filter(d => d.data().unlocked).map(d => d.id)); } catch (e) {}
   const data = await Promise.all(Q.map(q => rows(q.c).catch(e => { console.warn(q.c, e); return []; })));
   cache = {}; const counts = [];
@@ -72,7 +72,7 @@ async function load() {
       el.innerHTML = /^video\//.test(t) ? '<video controls preload="metadata" src="' + esc(u) + '"></video>' : /^audio\//.test(t) ? '<audio controls preload="none" src="' + esc(u) + '"></audio>' : '<a href="' + esc(u) + '" target="_blank"><img src="' + esc(u) + '" alt=""></a>';
     } catch (e) { el.textContent = '(file missing)'; }
   });
-}
+};
 function drawMilestones(letters) {
   const box = $('q-milestones'); if (!box) return;
   const ids = new Map((C.milestones || []).filter(m => m.id !== 'miss-me').map(m => [m.id, m.label]));
@@ -105,4 +105,63 @@ document.addEventListener('click', async ev => {
     } else await updateDoc(doc(db, c, id), { status: a, reviewedBy: auth.currentUser.email, reviewedAt: serverTimestamp() });
     load();
   } catch (e) { alert('That did not work: ' + e.message); }
+});
+
+// ---------- Phase 2 queues & panels ----------
+let QTEXT = {};
+Q.push(
+  { c: 'answers', title: 'Answers to "Ask about Tata"', draw: r => '<div class="eyebrow">' + esc(QTEXT[r.questionId] || '(question deleted)') + '</div><p>' + br(r.text) + '</p><cite>' + who(r) + '</cite>' },
+  { c: 'recipes', title: 'Recipes', file: r => r.photoPath, draw: r => '<h3>' + esc(r.title) + '</h3>' + (r.photoPath ? media(r.photoPath, r.photoType) : '') + (r.story ? '<p><i>' + br(r.story) + '</i></p>' : '') + '<p><b>Ingredients</b><br>' + br(r.ingredients) + '</p><p><b>Steps</b><br>' + br(r.steps) + '</p><cite>' + who(r) + '</cite>' },
+  { c: 'sayings', title: 'Sayings, jokes & nicknames', draw: r => '<div class="eyebrow">' + esc(r.kind) + '</div><p>“' + esc(r.text) + '”</p>' + (r.context ? '<p class="small">' + esc(r.context) + '</p>' : '') + '<cite>' + who(r) + '</cite>' },
+);
+let SUBS = [];
+window.ADMIN_EXTRA = [
+  async () => {   // questions
+    const qs = (await getDocs(collection(db, 'questions'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
+    QTEXT = Object.fromEntries(qs.map(q => [q.id, q.text]));
+    document.querySelectorAll('.qsec .eyebrow').forEach(() => {});
+    $('q-questions').innerHTML = qs.map(q => '<div class="item approved"><p>' + esc(q.text) + '</p><cite>' + esc(q.createdBy || '') + ' · ' + when(q.createdAt) + '</cite><div class="actions"><button class="ghost danger" data-delq="' + q.id + '">Delete question</button></div></div>').join('') || '<p class="muted">No questions yet. Post the first one above.</p>';
+  },
+  async () => {   // subscribers
+    SUBS = (await getDocs(collection(db, 'subscribers'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
+    $('q-subscribers').innerHTML = SUBS.map(r => '<div class="item approved"><p><b>' + esc(r.name) + '</b> &lt;' + esc(r.email) + '&gt;</p><cite>' + when(r.createdAt) + '</cite><div class="actions"><button class="ghost danger" data-delsub="' + r.id + '">Remove</button></div></div>').join('') || '<p class="muted">No sign-ups yet.</p>';
+  },
+];
+// question text for answers is needed before queues draw: load it first, then redraw answers
+const _load = load;
+load = async () => { try { QTEXT = Object.fromEntries((await getDocs(collection(db, 'questions'))).docs.map(d => [d.id, d.data().text])); } catch (e) {} return _load(); };
+$('q-form').addEventListener('submit', async ev => {
+  ev.preventDefault(); const t = ev.target.text.value.trim(); if (t.length < 5) return alert('Please write a question (at least 5 characters).');
+  try { await addDoc(collection(db, 'questions'), { text: t.slice(0, 200), createdAt: serverTimestamp(), createdBy: auth.currentUser.email }); ev.target.reset(); load(); } catch (e) { alert(e.message); }
+});
+$('voice-form').addEventListener('submit', async ev => {
+  ev.preventDefault(); const f = ev.target, file = f.clip.files[0], m = f.querySelector('.form-msg');
+  if (!file || !/^(audio|video)\//.test(file.type)) { m.textContent = 'Please choose an audio or video clip.'; return; }
+  if (file.size > 100 * 1024 * 1024) { m.textContent = 'That clip is over 100 MB.'; return; }
+  try {
+    const ref = doc(collection(db, 'messages')), path = 'messages/' + ref.id + '/' + (file.name || 'clip').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
+    const { m: sm, s } = await storage(); m.textContent = 'Uploading…';
+    await sm.uploadBytes(sm.ref(s, path), file, { contentType: file.type });
+    const d = { name: (f.name.value.trim() || "James's family").slice(0, 80), kind: /^video/.test(file.type) ? 'video' : 'audio', path, contentType: file.type.slice(0, 100), size: file.size, status: 'approved', tataVoice: true, createdAt: serverTimestamp() };
+    if (f.caption.value.trim()) d.caption = f.caption.value.trim().slice(0, 300);
+    await setDoc(ref, d); f.reset(); m.textContent = 'Added to Tata\'s Voice.'; load();
+  } catch (e) { m.textContent = 'That did not work: ' + e.message; }
+});
+const csvCell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+$('csv-btn').addEventListener('click', () => {
+  const rows = [['name', 'email', 'signed_up']].concat(SUBS.map(r => [r.name, r.email, r.createdAt?.toDate?.().toISOString() || '']));
+  const blob = new Blob([rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tata-reminder-signups.csv'; a.click();
+});
+$('keepsake-btn').addEventListener('click', async () => {
+  const m = $('keepsake-msg'); m.textContent = 'Finding the latest book…';
+  try { const u = await fileUrl('keepsake/latest.pdf'); m.innerHTML = '<a href="' + esc(u) + '" target="_blank" rel="noopener">Open the keepsake PDF</a>'; window.open(u, '_blank'); }
+  catch (e) { m.textContent = 'No keepsake book has been made yet.'; }
+});
+document.addEventListener('click', async ev => {
+  const dq = ev.target.closest('[data-delq]'), ds = ev.target.closest('[data-delsub]');
+  try {
+    if (dq && confirm('Delete this question? Its answers will no longer show.')) { await deleteDoc(doc(db, 'questions', dq.dataset.delq)); load(); }
+    if (ds && confirm('Remove this person from the reminder list?')) { await deleteDoc(doc(db, 'subscribers', ds.dataset.delsub)); load(); }
+  } catch (e) { alert(e.message); }
 });
