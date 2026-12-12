@@ -118,3 +118,4 @@ section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.cand
 .kitchen-intro{border-top:none}
 .reminder{max-width:36rem;margin:2rem auto 0;text-align:center}.reminder h3{font-weight:normal;margin:0}.fbform.inline{margin-top:.6rem}
 @media (max-width:600px){.rcols{grid-template-columns:1fr}.recipe{padding:1rem}}
+.cempty{align-self:center;color:#e9dcc6;font-style:italic;font-size:.95rem;opacity:.85}

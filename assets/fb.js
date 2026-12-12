@@ -208,7 +208,7 @@ const CANDLE_WALL_MAX = 160;
 const md = (() => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
 const preview = new URLSearchParams(location.search).get('preview');
 function flame(i, fresh) { const s = document.createElement('span'); s.className = 'cflame' + (fresh ? ' fresh' : ''); s.style.animationDelay = ((i * 37) % 23) / 10 + 's'; return s; }
-function setCount(n) { const el = $('candle-count'); if (el) el.textContent = n === 1 ? '1 candle lit for Tata' : n.toLocaleString() + ' candles lit for Tata'; }
+function setCount(n) { const el = $('candle-count'); if (el) el.textContent = n === 0 ? '' : n === 1 ? '1 candle lit for Tata' : n.toLocaleString() + ' candles lit for Tata'; }
 let candles = 0;
 async function showCandles() {
   const wall = $('candle-wall'); if (!wall) return;
@@ -217,6 +217,7 @@ async function showCandles() {
   if (bday || rem) { sec.classList.add('special-day'); sp.hidden = false; sp.textContent = bday ? 'Today is your Tata\'s birthday. Light a candle for him, James.' : 'Today we remember your Tata together. Light a candle for him.'; }
   try { const s = await getDoc(doc(db, 'stats', 'candles')); candles = s.exists() ? (s.data().count || 0) : 0; } catch (e) { candles = 0; }
   setCount(candles);
+  if (!candles) { const e = document.createElement('span'); e.className = 'cempty'; e.textContent = 'Be the first to light a candle for Tata.'; wall.appendChild(e); }
   for (let i = 0; i < Math.min(candles, CANDLE_WALL_MAX); i++) wall.appendChild(flame(i));
   if (candles > CANDLE_WALL_MAX) { const m = document.createElement('span'); m.className = 'cmore'; m.textContent = '+' + (candles - CANDLE_WALL_MAX).toLocaleString(); wall.appendChild(m); }
   const rows = (await approved('candles')).docs.map(d => d.data()).sort((a, b) => byDate(b, a));
@@ -234,7 +235,7 @@ if (cf) cf.addEventListener('submit', async ev => {
     b.update(doc(db, 'stats', 'candles'), { count: increment(1) });
     if (note) { const d = { note: note.slice(0, 140), status: 'pending', createdAt: serverTimestamp() }; if (name) d.name = name.slice(0, 60); b.set(doc(collection(db, 'candles')), d); }
     await b.commit();
-    candles++; setCount(candles); const wall = $('candle-wall');
+    candles++; setCount(candles); const wall = $('candle-wall'); wall.querySelector('.cempty')?.remove();
     if (candles <= CANDLE_WALL_MAX) wall.appendChild(flame(candles, true));
     cf.reset(); msg(cf, note ? 'Your candle is lit. Your note will appear once the family has read it.' : 'Your candle is lit. Thank you.', true);
   } catch (e) { console.error(e); msg(cf, 'Sorry, the candle did not light. Please try again.', false); }

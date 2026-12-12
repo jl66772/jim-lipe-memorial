@@ -218,7 +218,7 @@ def main():
                 '<button type="submit" class="gbtn candle-btn">🕯 Light a candle</button><p class="form-msg" role="status" aria-live="polite"></p>'
                 '<p class="small">Every candle is counted right away. Notes appear after James\'s family has read them.</p></form>'
                 '<div class="candle-notes" id="candle-notes"></div></div>'
-                '<div class="reminder"><h3>A little reminder</h3><p class="small">Would you like a gentle note before your Tata\'s birthday and the day we remember him each year? Leave your email. Only James\'s family can see it.</p>'
+                '<div class="reminder"><h3>A little reminder</h3><p class="small">Would you like a gentle note before Jim\'s birthday and the day we remember him each year? Leave your name and email and we\'ll send a reminder to visit, light a candle or share a memory. Your email stays private with the family.</p>'
                 '<form id="reminder-form" class="fbform inline" novalidate>' + HP +
                 '<label>Your name<input name="name" required maxlength="80" autocomplete="name"></label>'
                 '<label>Email<input type="email" name="email" required maxlength="200" autocomplete="email"></label>'
