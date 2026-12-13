@@ -327,7 +327,7 @@ def main():
             f'<p class="dedication">{e(CFG["dedication"])}</p></header>')
     data = dict(photos=stems, birthday=CFG.get('birthday',''), birthday_note=CFG.get('birthday_note',''), birthday_photo=CFG.get('birthday_photo',''),
                 remembrance=CFG.get('remembrance_date',''), remembrance_note=CFG.get('remembrance_note',''), remembrance_photo=CFG.get('remembrance_photo',''))
-    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script>' + fb_js('fb.js')
+    js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script><script src="assets/videos.js"></script>' + fb_js('fb.js')
     page('index.html', CFG.get('page_title', CFG['title']), navbar(''), hero + ''.join(sec(s) for s in secs), extra_js=js)
 
     if CFG.get('firebase'):

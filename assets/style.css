@@ -182,3 +182,18 @@ section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.cand
 .admin .notify-to-label{display:block;margin:.9rem 0 .3rem;font:inherit;font-size:.92rem;color:var(--muted);text-align:left}
 .admin textarea.notify-to{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:1rem/1.5 system-ui,sans-serif;color:var(--ink);background:#fffdf9;resize:vertical}
 .admin .notify-help{margin:.35rem 0 .6rem;text-align:left;color:var(--muted)}
+
+/* video thumbnails and pop-up player */
+.videos .vthumb{position:relative;display:block;width:100%;padding:0;border:0;border-radius:8px;overflow:hidden;background:#000;cursor:pointer;aspect-ratio:16/9}
+.videos .vthumb img,.videos .vthumb video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.videos .vthumb .vplay{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(20,17,14,.62);box-shadow:0 0 0 2px rgba(255,255,255,.85);transition:background .15s}
+.videos .vthumb .vplay::after{content:"";position:absolute;left:23px;top:17px;border-style:solid;border-width:12px 0 12px 19px;border-color:transparent transparent transparent #fff}
+.videos .vthumb:hover .vplay,.videos .vthumb:focus-visible .vplay{background:rgba(156,74,60,.85)}
+.videos .vthumb:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.videos .vthumb.v-extra{display:none}
+#vlb{position:fixed;inset:0;background:rgba(20,17,14,.95);display:none;align-items:center;justify-content:center;z-index:20;padding:3.2rem .5rem 1rem;box-sizing:border-box}
+#vlb.open{display:flex}#vlb .vlb-body{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+#vlb video{max-width:96vw;max-height:100%;width:auto;height:auto;background:#000;border-radius:6px}
+#vlb iframe{width:min(96vw,1100px);aspect-ratio:16/9;max-height:100%;border:0;background:#000;border-radius:6px}
+#vlb .close{position:absolute;top:0;right:0;background:none;border:0;color:#fff;font-size:2.6rem;line-height:1;cursor:pointer;padding:.6rem 1rem;opacity:.85;z-index:1}
+body.vlb-lock{overflow:hidden}
