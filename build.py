@@ -80,7 +80,7 @@ def page(fname, title, nav, body, extra_head='', extra_js='', tg_page=''):
 FEATURE_TOGGLES = [('memory-form', 'Share-a-memory form'), ('letter-form', 'Letter form'), ('message-form', 'Record-a-message form'),
                    ('uploads', 'Photo & video uploads'), ('voice-share', "Share Tata's voice form"), ('answer-form', 'Answer forms (Ask about Tata)'),
                    ('reminders', 'Reminder sign-ups'), ('recipe-form', 'Recipe form'), ('saying-form', 'Sayings form')]
-PAGE_TOGGLES = [('timeline', 'Timeline page'), ('map', 'Adventure map page'), ('kitchen', 'Cookbook & Sayings page')]
+PAGE_TOGGLES = [('timeline', 'Timeline page'), ('map', 'Adventure map page'), ('kitchen', 'Cookbook & Sayings page'), ('eulogy', "Kasia's Eulogy page")]
 def toggles():
     return dict(sections=[[x['id'], x.get('title') or x['id']] for x in CFG['sections']], features=FEATURE_TOGGLES, pages=PAGE_TOGGLES)
 FBV = '12.6.0'
@@ -202,6 +202,42 @@ def admin_html():
             '<button class="gbtn" id="signin" hidden>Sign in with Google</button><button class="gbtn ghost" id="signout" hidden>Sign out</button></p>'
             '<div id="queue" hidden>' + t + ap + pub + st + ai + tools + '<div id="admin-extra"></div></div></section>')
 
+# ---------- Kasia's eulogy: content/eulogy.txt is the source of truth (her words, verbatim) ----------
+EULOGY_PULL = ('We never got to grow a corn maze.', 'Sometimes magic can bring you to life.', "My heart is always James, so there's nothing to worry about.")
+def eulogy_typo(t):
+    """Typographic cleanup only: curly quotes and apostrophes, and an em dash for ' -- '. No words change."""
+    t = t.replace(' -- ', ' \u2014 ')
+    out, dq_open = [], True
+    for i, ch in enumerate(t):
+        if ch == '"':
+            out.append('\u201c' if dq_open else '\u201d'); dq_open = not dq_open
+        elif ch == "'":
+            prev = t[i-1] if i else ' '
+            out.append('\u2018' if (prev.isspace() or prev in '([') else '\u2019')
+        else:
+            out.append(ch)
+    return ''.join(out)
+def eulogy_paragraphs():
+    raw = open(os.path.join(ROOT, 'content', 'eulogy.txt'), encoding='utf-8').read()
+    return [p.strip() for p in raw.strip().split('\n\n') if p.strip()]
+def eulogy_invite():
+    return ('<section class="eulogy-invite" id="eulogy-invite" data-tg="eulogy"><div class="eulogy-card">'
+            '<div class="eyebrow">Words for James</div><p>A eulogy by Kasia, James\'s mom.</p>'
+            '<p class="cta"><a href="eulogy.html">Read Kasia\'s eulogy \u2192</a></p></div></section>\n')
+def eulogy_page(navbar):
+    paras = eulogy_paragraphs()
+    body = ['<article class="eulogy"><header class="eulogy-head"><div class="eyebrow">A eulogy by Kasia</div>'
+            '<h1>Words for James</h1><p class="eulogy-by">Kasia\u2019s words for James, in memory of her Tata</p></header>'
+            '<div class="eulogy-text" id="eulogy-text">']
+    for i, p in enumerate(paras):
+        cls = []
+        if any(k in p for k in EULOGY_PULL): cls.append('eulogy-pull')
+        if i == len(paras) - 1: cls.append('eulogy-end')
+        body.append(f'<p{(" class=" + chr(34) + " ".join(cls) + chr(34)) if cls else ""}>{e(eulogy_typo(p))}</p>')
+    body.append('</div><div class="eulogy-flourish" aria-hidden="true">\u2767</div>'
+                '<p class="cta eulogy-back"><a href="index.html">Back to Tata\'s page</a></p></article>')
+    page('eulogy.html', 'Words for James \u2014 a eulogy by Kasia \u00b7 ' + CFG['title'], navbar('index.html'), ''.join(body), tg_page='eulogy')
+
 def main():
     for d in ('full','thumb','video'): os.makedirs(f'{M}/{d}', exist_ok=True)
     files = sorted(os.listdir(SRC))
@@ -220,7 +256,7 @@ def main():
         more_l = [(s['id'], s['nav']) for s in secs if s.get('nav') and s.get('more')]
         a = ''.join(f'<a data-tg="{i}" href="{prefix}#{i}">{e(t)}</a>' for i, t in main_l)
         a += '<a data-tg="timeline" href="timeline.html">Timeline</a><a data-tg="map" href="map.html">Map</a>'
-        a += '<details class="more"><summary>More</summary><div>' + ''.join(f'<a data-tg="{i}" href="{prefix}#{i}">{e(t)}</a>' for i, t in more_l) + '<a data-tg="kitchen" href="kitchen.html">Cookbook &amp; Sayings</a></div></details>'
+        a += '<details class="more"><summary>More</summary><div>' + ''.join(f'<a data-tg="{i}" href="{prefix}#{i}">{e(t)}</a>' for i, t in more_l) + '<a data-tg="kitchen" href="kitchen.html">Cookbook &amp; Sayings</a><a data-tg="eulogy" href="eulogy.html">Kasia&#39;s Eulogy</a></div></details>'
         return f'<nav><a class="home" href="{prefix or "#top"}">Home</a>{a}</nav>'
 
     def b_potd():
@@ -328,7 +364,8 @@ def main():
     data = dict(photos=stems, birthday=CFG.get('birthday',''), birthday_note=CFG.get('birthday_note',''), birthday_photo=CFG.get('birthday_photo',''),
                 remembrance=CFG.get('remembrance_date',''), remembrance_note=CFG.get('remembrance_note',''), remembrance_photo=CFG.get('remembrance_photo',''))
     js = f'<script>window.SITE={json.dumps(data)};</script><script src="assets/home.js"></script><script src="assets/gallery.js"></script><script src="assets/videos.js"></script>' + fb_js('fb.js')
-    page('index.html', CFG.get('page_title', CFG['title']), navbar(''), hero + ''.join(sec(s) for s in secs), extra_js=js)
+    home_body = hero + ''.join(sec(s) + (eulogy_invite() if s['id'] == 'about' else '') for s in secs)
+    page('index.html', CFG.get('page_title', CFG['title']), navbar(''), home_body, extra_js=js)
 
     if CFG.get('firebase'):
         k = ('<section class="kitchen-intro"><h2>Tata\'s Cookbook &amp; Sayings</h2><p class="center prose">The dishes he loved to make and eat, and the things he always used to say. Shared by family and friends, for James.</p></section>'
@@ -380,6 +417,7 @@ def main():
     lh = '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">'
     lj = f'<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script><script>window.PINS={json.dumps(pins)};</script><script src="assets/map.js"></script>'
     page('map.html', "Tata's Adventure Map · " + CFG['title'], navbar('index.html'), mp, lh, lj, tg_page='map')
+    eulogy_page(navbar)
     write_rules()
     if CFG.get('firebase'):
         adm = admin_html()

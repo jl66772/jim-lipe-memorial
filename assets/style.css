@@ -197,3 +197,21 @@ section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.cand
 #vlb iframe{width:min(96vw,1100px);aspect-ratio:16/9;max-height:100%;border:0;background:#000;border-radius:6px}
 #vlb .close{position:absolute;top:0;right:0;background:none;border:0;color:#fff;font-size:2.6rem;line-height:1;cursor:pointer;padding:.6rem 1rem;opacity:.85;z-index:1}
 body.vlb-lock{overflow:hidden}
+
+/* Kasia's eulogy (eulogy.html) and its invitation on the home page */
+.eulogy{max-width:38rem;margin:0 auto;padding:3rem 1.25rem 2rem}
+.eulogy-head{text-align:center;margin-bottom:2.6rem}
+.eulogy-head .eyebrow,.eulogy-card .eyebrow{font-family:system-ui,sans-serif;letter-spacing:.25em;text-transform:uppercase;color:var(--accent);font-size:.78rem}
+.eulogy-head h1{font-weight:normal;font-size:clamp(2rem,6vw,2.8rem);margin:.4rem 0 .5rem}
+.eulogy-by{color:var(--muted);font-style:italic;margin:0}
+.eulogy-text{font-size:1.08rem;line-height:1.85}
+.eulogy-text p{margin:0 0 1.35em}
+.eulogy-text .eulogy-pull{text-align:center;font-size:1.25rem;line-height:1.6;color:#5b4a3a;padding:1rem 1.2rem;margin:2.2rem auto;border-top:1px solid #eadfce;border-bottom:1px solid #eadfce;font-style:italic}
+.eulogy-text .eulogy-end{text-align:center;font-style:italic;font-size:1.2rem;margin-top:2.4rem}
+.eulogy-flourish{text-align:center;color:var(--accent);font-size:1.5rem;margin:1.6rem 0 .4rem;opacity:.8}
+.eulogy-back{margin-top:2.2rem}
+@media(max-width:420px){.eulogy{padding:2.2rem 1.1rem 1.5rem}.eulogy-text{font-size:1.04rem;line-height:1.8}.eulogy-text .eulogy-pull{font-size:1.15rem;padding:.9rem .4rem}}
+.eulogy-invite{padding:1.6rem 1.2rem}
+.eulogy-card{max-width:30rem;margin:0 auto;text-align:center;background:var(--card);border:1px solid #eadfce;border-radius:14px;padding:1.2rem 1.2rem .9rem}
+.eulogy-card p{margin:.5rem 0 0;font-style:italic}
+.eulogy-card .cta{margin-top:.9rem}
