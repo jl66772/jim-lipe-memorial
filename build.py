@@ -159,7 +159,7 @@ def admin_html():
           '<p class="center small" id="set-msg" role="status"></p>'
           '<div class="qsec"><h3>Email notifications</h3><p class="small center" id="notify-status"></p>'
           '<label class="switch"><input type="checkbox" id="notify-on"><span>Email the family when something new is waiting for approval</span></label>'
-          '<label class="fbform">Send to (one email per line)<textarea id="notify-to" rows="3" maxlength="1000"></textarea></label>'
+          '<label class="notify-to-label" for="notify-to">Send notifications to</label><textarea id="notify-to" class="notify-to" rows="3" maxlength="1000" aria-describedby="notify-to-help" placeholder="name@example.com"></textarea><p class="small notify-help" id="notify-to-help">One email address per line.</p>'
           '<p class="cta"><button class="gbtn" type="button" id="notify-save">Save notification settings</button></p><p class="center small" id="notify-msg"></p></div></div>')
     ai = ('<div class="tabpanel" data-panel="ai" hidden>'
           '<div class="ai-banner" id="ai-banner">Tata AI is <b>OFF</b>. Nothing is connected to any AI or voice service.</div>'

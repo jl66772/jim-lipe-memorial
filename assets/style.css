@@ -177,3 +177,8 @@ section.special-day{background:linear-gradient(180deg,#fff6e6,transparent)}.cand
 .cstats div{background:#fff;border:1px solid #eadfce;border-radius:10px;padding:.6rem;text-align:center}
 .cstats b{display:block;font-size:1.5rem}
 @media (max-width:600px){.yt-admin .yt-row{grid-template-columns:80px 1fr}.yt-admin .thumb img{width:80px;height:80px}}
+
+/* notification recipients field */
+.admin .notify-to-label{display:block;margin:.9rem 0 .3rem;font:inherit;font-size:.92rem;color:var(--muted);text-align:left}
+.admin textarea.notify-to{display:block;width:100%;max-width:100%;box-sizing:border-box;padding:.55rem .7rem;border:1px solid #d9c7ad;border-radius:8px;font:1rem/1.5 system-ui,sans-serif;color:var(--ink);background:#fffdf9;resize:vertical}
+.admin .notify-help{margin:.35rem 0 .6rem;text-align:left;color:var(--muted)}
